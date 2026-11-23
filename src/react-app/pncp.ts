@@ -2,6 +2,8 @@
 // A pesquisa e a lista de itens/arquivos saem direto do navegador; só o download dos arquivos
 // passa pelo servidor da plataforma (o PNCP não deixa o navegador baixar direto).
 
+import { nichosDoObjeto } from "../shared/nichos";
+
 const BUSCA = "https://pncp.gov.br/api/search/";
 const CONSULTA = "https://pncp.gov.br/api/consulta/v1";
 const API = "https://pncp.gov.br/api/pncp/v1";
@@ -677,6 +679,7 @@ export async function prepararImportacao(r: ResultadoPncp, escolhidos?: ItemPncp
       valor_estimado: d.valorTotalEstimado ?? r.valorEstimado ?? null,
       registro_preco: d.srp ?? r.srp,
       observacoes: `Importada do PNCP (${r.id}). ${r.linkPncp}`,
+      nicho: nichosDoObjeto(`${d.objetoCompra || r.objeto} ${itens.map((i) => i.descricao).join(" ")}`, 1)[0] ?? null,
     },
     itens: itens.map((i) => ({
       numero: i.numero,

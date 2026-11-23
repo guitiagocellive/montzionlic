@@ -16638,3 +16638,30 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
   color: var(--texto-fraco);
   border: 1px dashed var(--borda);
 }
+
+/* Ícones dentro de botões não encolhem. No iPhone, o botão tem um espaço interno padrão que, nos botões redondos
+   de 34 px, deixava o ícone minúsculo; no "Cadastrar proposta", o ícone sumia quando o texto apertava. */
+.botao-icone {
+  padding: 0;
+}
+.botao svg,
+.botao-icone svg {
+  flex-shrink: 0;
+}
+
+/* Busca de licitações: nicho e material/serviço (pelo texto do objeto). */
+.selo-info.nicho {
+  background: color-mix(in oklab, var(--acento) 12%, transparent);
+  border-color: color-mix(in oklab, var(--acento) 24%, transparent);
+  color: color-mix(in oklab, var(--acento) 72%, var(--texto));
+}
+.selo-info.tipo-objeto {
+  background: color-mix(in oklab, #8b5cf6 13%, transparent);
+  border-color: color-mix(in oklab, #8b5cf6 28%, transparent);
+  color: color-mix(in oklab, #8b5cf6 75%, var(--texto));
+}
+.selo-info.tipo-objeto.servico {
+  background: color-mix(in oklab, #0ea5e9 13%, transparent);
+  border-color: color-mix(in oklab, #0ea5e9 28%, transparent);
+  color: color-mix(in oklab, #0ea5e9 75%, var(--texto));
+}

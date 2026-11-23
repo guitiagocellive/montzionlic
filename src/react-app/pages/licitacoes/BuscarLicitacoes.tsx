@@ -2,7 +2,9 @@ import { BotaoCadastrarCompra } from "./CadastroProposta";
 import {
   Eye,
   Ban,
-  Building,
+  Package,
+  Tag,
+  Wrench,
   CalendarClock,
   CheckCircle2,
   Coins,
@@ -26,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { nichosDoObjeto, tipoDoObjeto } from "../../../shared/nichos";
 import { podeEditar } from "../../../shared/permissoes";
 import type { LicitacaoResumo, Usuario } from "../../../shared/tipos";
 import { api, mensagemDeErro } from "../../api";
@@ -621,18 +624,23 @@ export function BuscarLicitacoes({ usuario }: { usuario: Usuario }) {
                         UASG {r.uasg}
                       </span>
                     )}
-                    {r.unidade && r.unidade !== r.orgao && r.unidade !== "Unidade Única" && (
-                      <span className="selo-info local" title={r.unidade}>
-                        <Landmark size={12} />
-                        {r.unidade}
+                    {nichosDoObjeto(r.objeto).map((n) => (
+                      <span key={n} className="selo-info nicho" title="Nicho, pelo texto do objeto">
+                        <Tag size={12} />
+                        {n}
                       </span>
-                    )}
-                    {r.esfera && (
-                      <span className="selo-info local">
-                        <Building size={12} />
-                        {r.esfera}
-                      </span>
-                    )}
+                    ))}
+                    {(() => {
+                      const tipo = tipoDoObjeto(r.objeto) || (filtros.tipoItem === "M" ? "Material" : filtros.tipoItem === "S" ? "Serviço" : "");
+                      return (
+                        tipo && (
+                          <span className={`selo-info tipo-objeto ${tipo === "Serviço" ? "servico" : ""}`} title="Material ou serviço, pelo texto do objeto">
+                            {tipo === "Serviço" ? <Wrench size={12} /> : <Package size={12} />}
+                            {tipo}
+                          </span>
+                        )
+                      );
+                    })()}
                   </div>
                   <div className="linha-sessao">
                     <CalendarClock size={15} />
