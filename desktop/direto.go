@@ -227,13 +227,32 @@ type respostaDireta struct {
 var clienteLongo = &http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 8, IdleConnTimeout: 5 * time.Minute}}
 
 func (m *motor) requisicao(metodo, caminho, query string, captcha string, corpo []byte, tipo string) (respostaDireta, error) {
+	r, err := m.requisicaoUma(metodo, caminho, query, captcha, corpo, tipo)
+	if err == nil && enderecoInexistente(r.Status, r.Corpo) && ehCaminhoAPI(caminho) {
+		// O Compras.gov.br não conhece o endereço nesta forma: tenta a outra (com ou sem "/api").
+		desfazer := trocarFormaAPI()
+		r2, err2 := m.requisicaoUma(metodo, caminho, query, captcha, corpo, tipo)
+		if err2 == nil && !enderecoInexistente(r2.Status, r2.Corpo) {
+			registrarLog("compras: endereços da API agora %s", nomeFormaAPI())
+			r, err = r2, nil
+		} else {
+			desfazer()
+		}
+	}
+	if err == nil && enderecoInexistente(r.Status, r.Corpo) {
+		return respostaDireta{}, fmt.Errorf("bloqueado (%d, resposta não-JSON)", r.Status)
+	}
+	return r, err
+}
+
+func (m *motor) requisicaoUma(metodo, caminho, query string, captcha string, corpo []byte, tipo string) (respostaDireta, error) {
 	m.mu.Lock()
 	token := m.token
 	m.mu.Unlock()
 	if token == "" {
 		return respostaDireta{}, fmt.Errorf("sem sessão no Compras.gov.br")
 	}
-	endereco := strings.TrimRight(m.p.cfg.Compras, "/") + caminho
+	endereco := strings.TrimRight(m.p.cfg.Compras, "/") + caminhoAPI(caminho)
 	q := query
 	if captcha != "" {
 		if q != "" {
@@ -267,7 +286,7 @@ func (m *motor) requisicao(metodo, caminho, query string, captcha string, corpo 
 	if r.StatusCode == 429 {
 		acionarFreio(caminho)
 	}
-	if len(dados) > 0 && !json.Valid(dados) && bytes.Contains(bytes.ToLower(dados), []byte("<html")) {
+	if len(dados) > 0 && !json.Valid(dados) && bytes.Contains(bytes.ToLower(dados), []byte("<html")) && r.StatusCode != 404 {
 		// Página HTML no lugar da resposta da API (login, bloqueio): quem chamou usa a página oficial.
 		return respostaDireta{}, fmt.Errorf("bloqueado (%d, resposta não-JSON)", r.StatusCode)
 	}

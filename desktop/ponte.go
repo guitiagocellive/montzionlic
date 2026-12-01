@@ -84,7 +84,7 @@ type ponte struct {
 }
 
 var (
-	rotaLista   = regexp.MustCompile(`/comprasnet-fase-externa/v1/compras/(em-disputa|participacoes)(\?|$)`)
+	rotaLista   = regexp.MustCompile(`/comprasnet-fase-externa(?:/api)?/v1/compras/(em-disputa|participacoes)(\?|$)`)
 	chaveValida = regexp.MustCompile(`^[\w.-]{1,80}$`)
 )
 
@@ -481,7 +481,8 @@ func (p *ponte) conferirPaginaLogin(sessao string) {
 
 // Executa um script na janela do Compras.gov.br e devolve o texto que ele retornar.
 func (p *ponte) avaliar(sessao, script string, espera time.Duration) (string, error) {
-	r, err := p.cdp.Chamar(sessao, "Runtime.evaluate", map[string]any{"expression": script, "awaitPromise": true, "returnByValue": true}, espera)
+	// Os caminhos da API escritos no script vão na forma que o Compras.gov.br usa agora (com "/api").
+	r, err := p.cdp.Chamar(sessao, "Runtime.evaluate", map[string]any{"expression": caminhoAPI(script), "awaitPromise": true, "returnByValue": true}, espera)
 	if err != nil {
 		return "", err
 	}
@@ -515,6 +516,15 @@ func (p *ponte) api(metodo, caminho string, corpo any) (int, json.RawMessage, er
 		return 0, nil, fmt.Errorf("você ainda não entrou na sala de disputa do Compras.gov.br: clique em Entrar no Compras.gov.br")
 	}
 	status, resposta, err := p.apiEm(a, metodo, caminho, corpo)
+	if err == nil && enderecoInexistente(status, resposta) && ehCaminhoAPI(caminho) {
+		desfazer := trocarFormaAPI()
+		if s2, r2, e2 := p.apiEm(a, metodo, caminho, corpo); e2 == nil && !enderecoInexistente(s2, r2) {
+			registrarLog("compras: endereços da API agora %s", nomeFormaAPI())
+			status, resposta = s2, r2
+		} else {
+			desfazer()
+		}
+	}
 	if err == nil && status == 401 {
 		// A sessão pode ter passado para outra aba (novo login): procura de novo e tenta uma vez.
 		if b := p.sessaoLogada(true); b != nil && b != a {

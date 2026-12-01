@@ -434,7 +434,7 @@ func (m *motor) renovarToken(a *sessaoAlvo) {
 	m.mu.Lock()
 	refresh := m.refresh
 	m.mu.Unlock()
-	req, _ := http.NewRequest("PUT", strings.TrimRight(m.p.cfg.Compras, "/")+"/comprasnet-usuario/v2/sessao/fornecedor/retoken", nil)
+	req, _ := http.NewRequest("PUT", strings.TrimRight(m.p.cfg.Compras, "/")+caminhoAPI("/comprasnet-usuario/v2/sessao/fornecedor/retoken"), nil)
 	m.cabecalhos(req, refresh)
 	r, err := m.httpc.Do(req)
 	if err != nil {
@@ -494,27 +494,47 @@ func (m *motor) pedir(metodo, caminho string, corpo any) (int, []byte, error) {
 		return 0, nil, fmt.Errorf("sem sessão no Compras.gov.br")
 	}
 	if !usarJanela {
-		var leitor io.Reader
+		var b []byte
 		if corpo != nil {
-			b, _ := json.Marshal(corpo)
-			leitor = bytes.NewReader(b)
+			b, _ = json.Marshal(corpo)
 		}
-		req, _ := http.NewRequest(metodo, strings.TrimRight(m.p.cfg.Compras, "/")+caminho, leitor)
-		m.cabecalhos(req, token)
-		envio := time.Now()
-		r, err := m.httpc.Do(req)
-		if err == nil {
+		uma := func() (int, []byte, error) {
+			var leitor io.Reader
+			if b != nil {
+				leitor = bytes.NewReader(b)
+			}
+			req, _ := http.NewRequest(metodo, strings.TrimRight(m.p.cfg.Compras, "/")+caminhoAPI(caminho), leitor)
+			m.cabecalhos(req, token)
+			envio := time.Now()
+			r, err := m.httpc.Do(req)
+			if err != nil {
+				return 0, nil, err
+			}
 			amostraRelogio(r.Header.Get("Date"), envio, time.Now())
 			dados, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 			r.Body.Close()
-			if r.StatusCode == 429 {
+			return r.StatusCode, dados, nil
+		}
+		status, dados, err := uma()
+		if err == nil && enderecoInexistente(status, dados) && ehCaminhoAPI(caminho) {
+			// O Compras.gov.br não conhece o endereço nesta forma: tenta a outra (com ou sem "/api").
+			desfazer := trocarFormaAPI()
+			if s2, d2, e2 := uma(); e2 == nil && !enderecoInexistente(s2, d2) {
+				registrarLog("compras: endereços da API agora %s", nomeFormaAPI())
+				status, dados = s2, d2
+			} else {
+				desfazer()
+			}
+		}
+		if err == nil {
+			if status == 429 {
 				acionarFreio(caminho)
 			}
-			bloqueado := (r.StatusCode == 403 || r.StatusCode == 0) && !json.Valid(dados)
+			bloqueado := (status == 403 || status == 0) && !json.Valid(dados)
 			if !bloqueado {
-				return r.StatusCode, dados, nil
+				return status, dados, nil
 			}
-			err = fmt.Errorf("bloqueado (%d)", r.StatusCode)
+			err = fmt.Errorf("bloqueado (%d)", status)
 		}
 		registrarLog("robô: pedido direto falhou (%v); usando a janela do Compras.gov.br por 5 min", err)
 		m.mu.Lock()

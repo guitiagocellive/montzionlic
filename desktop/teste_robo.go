@@ -129,7 +129,7 @@ func (m *motor) TestarRobo() any {
 			},
 		}
 		cli := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, DisableKeepAlives: true}}
-		req, _ := http.NewRequest("GET", base+caminho, nil)
+		req, _ := http.NewRequest("GET", base+caminhoAPI(caminho), nil)
 		m.cabecalhos(req, token)
 		req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 		envio := time.Now()

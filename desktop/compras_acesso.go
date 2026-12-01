@@ -166,6 +166,7 @@ func validarPedido(p *pedidoCompras, base string) error {
 		p.Baixar = true
 		return nil
 	}
+	p.Caminho = caminhoLogico(p.Caminho) // a página pode mandar na forma nova (com "/api")
 	if strings.Contains(p.Caminho, "..") || strings.Contains(p.Caminho, "//") {
 		return fmt.Errorf("consulta inválida")
 	}

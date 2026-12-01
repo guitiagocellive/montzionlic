@@ -1,8 +1,7 @@
 {
-  "versao": "3.1.48",
-  "data": "2026-11-16",
+  "versao": "3.1.49",
+  "data": "2026-12-01",
   "novidades": [
-    "Disputa por grupo como no Compras.gov.br: cada item do grupo aparece com o seu lance, lance mínimo e desconto, e embaixo o resumo do grupo (melhor lance, o seu total e o mínimo do grupo). O robô decide pelo total do grupo e dá o lance em cada item, sem passar do mínimo de nenhum.",
-    "Configuração do robô não volta atrás quando a página manda várias mudanças seguidas."
+    "Volta a funcionar com o Compras.gov.br depois da mudança de 01/12: o Compras passou a usar endereços novos (com \"/api\") e a lista de disputas, o acompanhamento e o cadastro de propostas davam erro 404. O robô usa os endereços novos e, se o Compras voltar aos antigos, troca sozinho."
   ]
 }

@@ -216,6 +216,11 @@ Não existe cadastro público: só um administrador adiciona pessoas.
     acima (`vaga-fechada`); se o mínimo não deixa, busca ficar entre os 3 melhores. Marcado, disputa o 1º lugar.
     A página mostra o modo ("Disputa aberta", "Disputa aberta e fechada") e o item de grupo como GRUPO, com os itens
     de dentro dele (quais são pelo Compras, descrição e quantidade pelos dados abertos).
+  - **Endereços com `/api` (3.1.49, `desktop/compras_api.go`):** em 01/12/2026 o Compras.gov.br passou a servir as
+    APIs com `/api` depois do serviço (`/comprasnet-fase-externa/api/v1/...`, idem disputa, mensagem, usuário,
+    consultas); o endereço antigo responde 404 em HTML. O código continua escrevendo a forma antiga e `caminhoAPI`
+    troca na saída (pedido direto, scripts na janela do Compras, renovação do token); a lista de permitidos aceita as
+    duas formas. Se a forma em uso der 404 em HTML e a outra responder, o aplicativo troca sozinho.
   - **Grupo (3.1.48, `desktop/grupo.go`):** como na sala oficial, o lance é dado em cada item do grupo
     (`POST .../itens/{item}/lances` com a fase do grupo) e o valor do grupo é a soma de unitário × quantidade. O
     aplicativo lê os itens em `/comprasnet-disputa/v1/compras/{compra}/itens/em-disputa/{grupo}/itens-grupo` (sem
