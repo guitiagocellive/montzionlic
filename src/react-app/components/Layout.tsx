@@ -183,7 +183,7 @@ export function Layout({ usuario, caminho, aoSair, aoMudarUsuario, children }: P
                     <Settings /> Configurações
                   </a>
                   <a className="item-menu" {...link("/configuracoes/aplicativo")} onClick={(e) => { setMenuAberto(false); link("/configuracoes/aplicativo").onClick(e); }}>
-                    <MonitorDown /> Baixar app para Windows
+                    <MonitorDown /> Baixar o aplicativo
                   </a>
                   <button className="item-menu" onClick={sair}>
                     <LogOut /> Sair

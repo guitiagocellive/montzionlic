@@ -79,8 +79,10 @@ type ponte struct {
 	// Esconde a janela do Compras.gov.br depois do login (nil = não dá para esconder).
 	esconderCompras func()
 	estavaLogado    bool // para esconder a janela só na hora em que o login acontece
-	motor           *motor
-	recargasLogin   []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
+	// Modo navegador (Mac): script que avisa a plataforma que ela está no aplicativo, posto em cada janela dela.
+	scriptPlataforma string
+	motor            *motor
+	recargasLogin    []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
 }
 
 var (
@@ -220,6 +222,9 @@ func (p *ponte) verAlvo(t infoAlvo) {
 func (p *ponte) prepararSessao(sessao, tipo string) {
 	_, _ = p.cdp.Chamar(sessao, "Runtime.enable", nil, 10*time.Second)
 	if tipo == "plataforma" {
+		if p.scriptPlataforma != "" {
+			_, _ = p.cdp.Chamar(sessao, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": p.scriptPlataforma}, 10*time.Second)
+		}
 		if _, err := p.cdp.Chamar(sessao, "Runtime.addBinding", map[string]any{"name": "montzionRobo"}, 10*time.Second); err != nil {
 			registrarLog("ponte: não ligou a função do robô: %v", err)
 		}

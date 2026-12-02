@@ -1,9 +1,22 @@
-import { CheckCircle2, Download, Loader2, MonitorDown, MonitorSmartphone, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
+import { Apple, CheckCircle2, Download, Loader2, MonitorDown, MonitorSmartphone, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { noAplicativo } from "../../robo/ponte";
 import { guardarEscolha, lerEscolha } from "../../robo/AbrirNoAplicativo";
 
-type VersaoPublicada = { versao: string; data?: string; novidades?: string[] };
+/** versao: Windows. mac: versão publicada para Mac (sem ela, o Mac ainda não tem download). */
+type VersaoPublicada = { versao: string; data?: string; novidades?: string[]; mac?: string };
+
+const LINK_WINDOWS = "/downloads/Montzion-Instalador.exe";
+const LINK_MAC = "/downloads/Montzion-Mac.zip";
+
+/** Computador Mac (não iPhone/iPad). */
+const ehMac = () => /Macintosh|Mac OS X/i.test(navigator.userAgent) && !/iPhone|iPad|Mobile/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+
+async function lerVersaoPublicada(): Promise<VersaoPublicada> {
+  const r = await fetch(`/downloads/versao.json?agora=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error();
+  return (await r.json()) as VersaoPublicada;
+}
 
 /** 1 se a for mais nova que b, -1 se mais velha, 0 se igual ("3.0.10" > "3.0.9"). */
 export function compararVersoes(a: string, b: string) {
@@ -20,22 +33,22 @@ const dataBr = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.s
 /** Dentro do aplicativo: versão instalada e verificar se há uma nova. */
 function AtualizacaoApp() {
   const atual = window.montzionApp?.versao ?? "";
+  const mac = window.montzionApp?.sistema === "mac";
   const [estado, setEstado] = useState<"" | "verificando" | "erro">("");
   const [publicada, setPublicada] = useState<VersaoPublicada | null>(null);
 
   async function verificar() {
     setEstado("verificando");
     try {
-      const r = await fetch(`/downloads/versao.json?agora=${Date.now()}`, { cache: "no-store" });
-      if (!r.ok) throw new Error();
-      setPublicada((await r.json()) as VersaoPublicada);
+      setPublicada(await lerVersaoPublicada());
       setEstado("");
     } catch {
       setEstado("erro");
     }
   }
 
-  const nova = publicada && atual ? compararVersoes(publicada.versao, atual) > 0 : false;
+  const versaoPublicada = publicada ? (mac ? publicada.mac ?? atual : publicada.versao) : "";
+  const nova = publicada && atual ? compararVersoes(versaoPublicada, atual) > 0 : false;
 
   return (
     <section className="cartao app-download">
@@ -44,7 +57,7 @@ function AtualizacaoApp() {
           <img src="/icones/icone-192.png" alt="" />
         </span>
         <div>
-          <h2>Montzion para Windows</h2>
+          <h2>Montzion para {mac ? "Mac" : "Windows"}</h2>
           <p className="texto-suave" style={{ margin: "4px 0 0" }}>
             Você está usando o aplicativo. Versão instalada: <strong className="versao-app">{atual || "—"}</strong>
           </p>
@@ -66,7 +79,7 @@ function AtualizacaoApp() {
         <div className="aviso-versao nova">
           <div>
             <strong>
-              <Sparkles size={16} /> Nova versão {publicada.versao} disponível
+              <Sparkles size={16} /> Nova versão {versaoPublicada} disponível
             </strong>
             {publicada.data && <span className="texto-fraco pequeno"> · publicada em {dataBr(publicada.data)}</span>}
             {!!publicada.novidades?.length && (
@@ -77,12 +90,14 @@ function AtualizacaoApp() {
               </ul>
             )}
             <p className="texto-fraco pequeno" style={{ margin: "6px 0 0" }}>
-              Baixe e abra o instalador: ele fecha esta janela do Montzion, instala a versão nova e abre de novo sozinho, sem
-              perder configurações. Se houver disputa com o robô ligado, atualize depois que ela acabar.
+              {mac
+                ? "Baixe e abra o Montzion baixado (na pasta Transferências): ele fecha esta janela, entra no lugar da versão instalada e abre de novo. O Mac pede a liberação em Privacidade e Segurança outra vez, como na instalação."
+                : "Baixe e abra o instalador: ele fecha esta janela do Montzion, instala a versão nova e abre de novo sozinho, sem perder configurações."}{" "}
+              Se houver disputa com o robô ligado, atualize depois que ela acabar.
             </p>
           </div>
-          <a className="botao acento" href="/downloads/Montzion-Instalador.exe" download="Montzion-Instalador.exe">
-            <Download /> Baixar versão {publicada.versao}
+          <a className="botao acento" href={mac ? LINK_MAC : LINK_WINDOWS} download={mac ? "Montzion-Mac.zip" : "Montzion-Instalador.exe"}>
+            <Download /> Baixar versão {versaoPublicada}
           </a>
         </div>
       )}
@@ -103,6 +118,14 @@ function AplicativoNavegador() {
   const [instalavel, setInstalavel] = useState<EventoInstalar | null>(null);
   const [instalado, setInstalado] = useState(() => matchMedia("(display-mode: standalone)").matches);
   const windows = /Windows/i.test(navigator.userAgent);
+  const mac = ehMac();
+  const [versaoMac, setVersaoMac] = useState("");
+
+  useEffect(() => {
+    lerVersaoPublicada()
+      .then((v) => setVersaoMac(v.mac ?? ""))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const aoPoder = (e: Event) => {
@@ -125,8 +148,11 @@ function AplicativoNavegador() {
     setInstalavel(null);
   }
 
+  const secaoMac = versaoMac ? <BaixarMac versao={versaoMac} /> : null;
+
   return (
     <>
+      {mac && secaoMac}
       <section className="cartao app-download">
         <div className="app-download-topo">
           <span className="app-icone">
@@ -145,7 +171,8 @@ function AplicativoNavegador() {
         </div>
         {!windows && (
           <p className="texto-amarelo pequeno" style={{ margin: "12px 0 0" }}>
-            Este instalador é para Windows. Em outro sistema, use a opção "Instalar pelo navegador" abaixo.
+            Este instalador é para Windows.{" "}
+            {mac && versaoMac ? "No Mac, use o Montzion para Mac (acima)." : 'Em outro sistema, use a opção "Instalar pelo navegador" abaixo.'}
           </p>
         )}
         <ol className="passos-app">
@@ -202,6 +229,8 @@ function AplicativoNavegador() {
         </p>
       </section>
 
+      {!mac && secaoMac}
+
       {windows && <LinksNoAplicativo />}
 
       <section className="cartao">
@@ -225,6 +254,59 @@ function AplicativoNavegador() {
         )}
       </section>
     </>
+  );
+}
+
+/** Montzion para Mac: .zip com o Montzion.app (abre a plataforma numa janela do Chrome/Edge, com o robô). */
+function BaixarMac({ versao }: { versao: string }) {
+  return (
+    <section className="cartao app-download">
+      <div className="app-download-topo">
+        <span className="app-icone">
+          <img src="/icones/icone-192.png" alt="" />
+        </span>
+        <div>
+          <h2>Montzion para Mac</h2>
+          <p className="texto-suave" style={{ margin: "4px 0 0" }}>
+            Abre a plataforma numa janela própria do Google Chrome (ou Microsoft Edge), sem barra de endereço, com o robô de lances e o
+            acompanhamento. Para Macs com chip Apple (M1, M2, M3, M4) e com Intel, macOS 11 ou mais novo. Versão {versao}.
+          </p>
+        </div>
+        <a className="botao acento" href={LINK_MAC} download="Montzion-Mac.zip">
+          <Apple /> Baixar para Mac
+        </a>
+      </div>
+      <ol className="passos-app">
+        <li>
+          Precisa do <strong>Google Chrome</strong> (ou Microsoft Edge) instalado no Mac. O Safari não serve para o robô.
+        </li>
+        <li>
+          Clique em <strong>Baixar para Mac</strong>. O Mac abre o arquivo sozinho e aparece o <strong>Montzion</strong> na pasta{" "}
+          <strong>Transferências</strong> (se aparecer o .zip, dê dois cliques nele).
+        </li>
+        <li>
+          Dê dois cliques no Montzion. Na primeira vez, o Mac avisa que não pode verificar o aplicativo: clique em <strong>Concluído</strong> (não em
+          "Mover para o Lixo").
+        </li>
+        <li>
+          Abra <strong>Ajustes do Sistema → Privacidade e Segurança</strong>, desça até o fim e clique em <strong>Abrir mesmo assim</strong> ao lado do
+          Montzion. Confirme com a senha do Mac (ou Touch ID) e clique em <strong>Abrir mesmo assim</strong> de novo. O aviso aparece porque o
+          aplicativo ainda não tem a assinatura paga da Apple.
+        </li>
+        <li>
+          O Montzion pergunta se pode ir para a pasta <strong>Aplicativos</strong>: clique em <strong>Instalar</strong>. Depois é só abrir pelo
+          Launchpad ou pela pasta Aplicativos (dica: arraste o ícone para o Dock).
+        </li>
+        <li>
+          Para atualizar, baixe e abra de novo: ele fecha o Montzion aberto e entra no lugar. Para remover, arraste o Montzion da pasta Aplicativos
+          para o Lixo.
+        </li>
+      </ol>
+      <p className="texto-fraco pequeno nota-app">
+        <ShieldAlert size={14} /> A janela do Montzion e a do gov.br abrem no Chrome (o ícone no Dock é o do Chrome), com um perfil só do Montzion,
+        separado do seu Chrome de sempre. O aplicativo só abre o endereço montzion.com.br.
+      </p>
+    </section>
   );
 }
 

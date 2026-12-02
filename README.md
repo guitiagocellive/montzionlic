@@ -317,7 +317,7 @@ Não existe cadastro público: só um administrador adiciona pessoas.
 
 ## Aplicativo para Windows
 
-Em **Configurações → Aplicativo** (ou no menu da conta → "Baixar app para Windows") cada pessoa baixa o
+Em **Configurações → Aplicativo** (ou no menu da conta → "Baixar o aplicativo") cada pessoa baixa o
 `Montzion-Instalador.exe`. Ao abrir, ele instala o Montzion na pasta do usuário (sem pedir administrador), cria
 atalhos na área de trabalho e no menu Iniciar, registra em "Aplicativos instalados" (para desinstalar) e abre o
 Montzion num **programa próprio**: uma janela do Windows com nome e ícone do Montzion e o motor WebView2 da Microsoft
@@ -351,6 +351,40 @@ Para gerar de novo depois de mudar algo em `desktop/` (precisa de Go 1.22+ e Pyt
 ```
 
 O arquivo sai em `public/downloads/Montzion-Instalador.exe` e é publicado junto com o site.
+
+## Aplicativo para Mac
+
+`public/downloads/Montzion-Mac.zip` traz o **Montzion.app** universal (chip Apple e Intel, macOS 11+). O Mac não tem
+WebView2: o Montzion.app abre a plataforma numa janela do **Google Chrome** (ou Edge, Brave, Chromium) em modo
+aplicativo, sem barra de endereço, com um perfil só do Montzion (`~/Library/Application Support/Montzion/Navegador`,
+separado do Chrome da pessoa) e a porta de controle local (`--remote-debugging-port`). A ponte do robô é a mesma do
+Windows (`desktop/app_navegador.go`): a plataforma recebe `window.montzionApp` (com `sistema: "mac"`) e a função do
+robô; a janela do Compras.gov.br abre como outra janela do mesmo Chrome e vai para o Dock (minimizada) depois do login;
+o Chrome abre sem frear janelas minimizadas, para o robô seguir com ela no Dock. Fechar a janela da plataforma fecha o
+Montzion (e a janela do gov.br).
+
+`desktop/main_darwin.go`: aberto de fora da pasta Aplicativos, o Montzion.app oferece se copiar para lá (com o
+`ditto` do Mac); aberto de novo com uma versão já instalada, fecha a aberta (pedido "fechar" pela trava, porta local
+47811) e entra no lugar. O Montzion.app só dispara e sai (sem ícone no Dock, `LSUIElement`); quem fica rodando é uma
+cópia em segundo plano (`--fundo`), para que clicar de novo no ícone traga a janela aberta para a frente. Sem
+Chrome/Edge, avisa e abre a plataforma no navegador padrão (sem o robô). Registro em
+`~/Library/Application Support/Montzion/montzion.log`. Os links `montzion://` só abrem o aplicativo (o caminho da
+página chega ao Mac por evento do sistema, que o programa em Go não lê).
+
+Sem a conta paga de desenvolvedor da Apple, o aplicativo leva só a assinatura **ad-hoc** (gratuita): na primeira vez,
+o Mac avisa que não pode verificar o aplicativo e a pessoa libera em Ajustes do Sistema → Privacidade e Segurança →
+"Abrir mesmo assim" (passo a passo na página Configurações → Aplicativo). A seção do Mac só aparece quando
+`public/downloads/versao.json` tem `"mac": "<versão>"`; a verificação de atualização do Mac compara com esse campo.
+
+Para gerar (Go 1.22+, Python 3 e o [rcodesign](https://github.com/indygreg/apple-platform-rs) para a assinatura
+ad-hoc do pacote):
+
+```bash
+./desktop/build_mac.sh
+```
+
+Para testar o fluxo do Mac em Linux (Chromium + plataforma local): `MONTZION_NAVEGADOR=/caminho/chromium
+MONTZION_ENDERECO=http://localhost:5173 MONTZION_COMPRAS=http://127.0.0.1:8899 go run ./desktop`.
 
 ## Publicar na Cloudflare
 

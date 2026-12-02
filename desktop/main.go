@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	endereco   = "https://montzion.com.br"
 	mbOK       = 0x00000000
 	mbIconInfo = 0x00000040
 	mbYesNo    = 0x00000004
@@ -229,30 +228,6 @@ func procurarNavegador() string {
 		filepath.Join(pf86, `Google\Chrome\Application\chrome.exe`),
 		filepath.Join(local, `Google\Chrome\Application\chrome.exe`),
 	)
-}
-
-// Trava: só um Montzion aberto por vez (e só uma ponte do robô).
-const portaTrava = "127.0.0.1:47811"
-
-func portaLivre() int {
-	for p := 9333; p < 9400; p++ {
-		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
-		if err == nil {
-			l.Close()
-			return p
-		}
-	}
-	return 9333
-}
-
-func configuracao() configPonte {
-	return configPonte{
-		Plataforma: endereco,
-		Compras:    "https://cnetmobile.estaleiro.serpro.gov.br",
-		// Login de fornecedor direto no gov.br (o mesmo do botão "Entrar com Gov.br" do Compras.gov.br).
-		Login:  "https://sso.acesso.gov.br/authorize?response_type=code&client_id=comprasnet.gov.br&scope=openid+profile+email+phone+govbr_confiabilidades&state=F&redirect_uri=https://www.comprasnet.gov.br/seguro/landing_sso.asp",
-		Portal: "https://www.comprasnet.gov.br",
-	}
 }
 
 // Liga a ponte do robô de lances ao motor das janelas. Na janela própria fica tentando (e se religa se

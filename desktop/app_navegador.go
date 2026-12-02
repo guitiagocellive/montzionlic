@@ -1,0 +1,393 @@
+package main
+
+// Montzion numa janela do Chrome/Edge em modo aplicativo (sem barra de endereço), com um perfil só do Montzion.
+// É como o aplicativo roda no Mac (no Windows ele tem janela própria). O navegador abre com a porta de controle
+// (--remote-debugging-port, só neste computador) e a ponte do robô se liga por ela, como na janela do Windows:
+// a plataforma ganha a função do robô, a janela do Compras.gov.br abre como outra janela do mesmo navegador e,
+// depois do login, vai para o Dock (minimizada) enquanto o robô trabalha com ela.
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Script que diz à plataforma que ela está dentro do aplicativo (versão e sistema, para o aviso de atualização).
+func scriptAplicativo(sistema string) string {
+	return fmt.Sprintf(`window.montzionApp = Object.freeze({ versao: %q, janelaPropria: true, sistema: %q });`, versao, sistema)
+}
+
+// Página mostrada enquanto o navegador liga (a plataforma entra logo depois, já com a função do robô).
+const paginaAbrindo = `data:text/html;charset=utf-8,<!doctype html><title>Montzion</title><body style="margin:0;display:flex;height:100vh;align-items:center;justify-content:center;font:15px -apple-system,system-ui,sans-serif;color:%236b7280;background:%23f7f8fa">Abrindo o Montzion…</body>`
+
+// argumentosNavegador: o navegador com perfil próprio, porta de controle e sem frear as janelas que ficam atrás
+// ou minimizadas (a janela do Compras.gov.br trabalha minimizada durante a disputa).
+func argumentosNavegador(porta int, perfil string) []string {
+	return []string{
+		fmt.Sprintf("--remote-debugging-port=%d", porta),
+		"--user-data-dir=" + perfil,
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-quic",
+		"--disable-background-timer-throttling",
+		"--disable-backgrounding-occluded-windows",
+		"--disable-renderer-backgrounding",
+		"--window-size=1360,880",
+		"--app=" + paginaAbrindo,
+	}
+}
+
+type appNavegador struct {
+	navegador string
+	perfil    string
+	cfg       configPonte
+	sistema   string   // "mac"
+	extras    []string // argumentos a mais para o navegador (testes)
+	cmd       *exec.Cmd
+	mu        sync.Mutex
+	cdp       *clienteCDP
+	saiu      chan struct{} // o navegador fechou
+}
+
+// rodarAppNavegador abre o navegador, leva a primeira janela até a plataforma e mantém a ponte do robô ligada até o
+// navegador fechar (ou a janela da plataforma ser fechada). trava: a porta que impede dois Montzion abertos; por ela
+// chegam os pedidos de uma segunda abertura (trazer para a frente, abrir uma página, fechar para atualizar).
+func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
+	_ = os.MkdirAll(a.perfil, 0o755)
+	arquivoPorta := filepath.Join(a.perfil, "DevToolsActivePort")
+	_ = os.Remove(arquivoPorta)
+	porta := portaLivre()
+	a.cmd = exec.Command(a.navegador, append(argumentosNavegador(porta, a.perfil), a.extras...)...)
+	if err := a.cmd.Start(); err != nil {
+		return fmt.Errorf("não abriu %s: %w", a.navegador, err)
+	}
+	registrarLog("navegador aberto: %s (porta %d)", a.navegador, porta)
+	a.saiu = make(chan struct{})
+	go func() {
+		err := a.cmd.Wait()
+		registrarLog("navegador fechou (%v)", err)
+		close(a.saiu)
+	}()
+	if trava != nil {
+		go a.atender(trava)
+	}
+	primeira := true
+	for {
+		ws, real, err := esperarDevTools(arquivoPorta, porta, 60*time.Second)
+		if err != nil {
+			registrarLog("robô de lances: %v", err)
+		} else if cdp, err := conectarCDP(ws); err != nil {
+			registrarLog("robô de lances: não conectou: %v", err)
+		} else {
+			registrarLog("ponte do robô ligada (porta %d)", real)
+			a.mu.Lock()
+			a.cdp = cdp
+			a.mu.Unlock()
+			if primeira {
+				primeira = false
+				if err := a.abrirPlataforma(cdp); err != nil {
+					registrarLog("não levou a janela até a plataforma: %v", err)
+				}
+			}
+			p := novaPonte(a.cfg, cdp)
+			p.scriptPlataforma = scriptAplicativo(a.sistema)
+			p.abrirCompras = p.abrirComprasNavegador
+			p.esconderCompras = p.esconderComprasNavegador
+			go a.vigiarJanela(cdp)
+			if err := p.Rodar(); err != nil {
+				registrarLog("ponte do robô parou: %v", err)
+			} else {
+				registrarLog("ponte do robô desligada")
+			}
+			cdp.Fechar()
+		}
+		select {
+		case <-a.saiu:
+			return nil
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// abrirPlataforma: na primeira janela (a página "Abrindo…"), coloca o aviso de aplicativo antes de qualquer página
+// e leva até a plataforma. A sessão fica ligada (o aviso vale enquanto ela existir, inclusive ao recarregar).
+func (a *appNavegador) abrirPlataforma(cdp *clienteCDP) error {
+	alvo, err := primeiraPagina(cdp)
+	if err != nil {
+		return err
+	}
+	r, err := cdp.Chamar("", "Target.attachToTarget", mapa{"targetId": alvo, "flatten": true}, 10*time.Second)
+	if err != nil {
+		return err
+	}
+	var v struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(r, &v)
+	_, _ = cdp.Chamar(v.SessionID, "Page.enable", nil, 10*time.Second)
+	if _, err := cdp.Chamar(v.SessionID, "Page.addScriptToEvaluateOnNewDocument", mapa{"source": scriptAplicativo(a.sistema)}, 10*time.Second); err != nil {
+		return err
+	}
+	if _, err := cdp.Chamar(v.SessionID, "Page.navigate", mapa{"url": a.cfg.Plataforma}, 10*time.Second); err != nil {
+		return err
+	}
+	// Janela grande (no Mac, "maximizada" é o tamanho da tela, sem tela cheia).
+	if r, err := cdp.Chamar("", "Browser.getWindowForTarget", mapa{"targetId": alvo}, 5*time.Second); err == nil {
+		var w struct {
+			WindowID int `json:"windowId"`
+		}
+		if json.Unmarshal(r, &w) == nil && w.WindowID != 0 {
+			_, _ = cdp.Chamar("", "Browser.setWindowBounds", mapa{"windowId": w.WindowID, "bounds": mapa{"windowState": "maximized"}}, 5*time.Second)
+		}
+	}
+	return nil
+}
+
+func primeiraPagina(cdp *clienteCDP) (string, error) {
+	limite := time.Now().Add(15 * time.Second)
+	for {
+		for _, t := range paginasAbertas(cdp) {
+			return t.TargetID, nil
+		}
+		if time.Now().After(limite) {
+			return "", errors.New("o navegador não abriu nenhuma janela")
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}
+
+func paginasAbertas(cdp *clienteCDP) []infoAlvo {
+	r, err := cdp.Chamar("", "Target.getTargets", nil, 5*time.Second)
+	if err != nil {
+		return nil
+	}
+	var v struct {
+		TargetInfos []infoAlvo `json:"targetInfos"`
+	}
+	_ = json.Unmarshal(r, &v)
+	var paginas []infoAlvo
+	for _, t := range v.TargetInfos {
+		if t.Type == "page" {
+			paginas = append(paginas, t)
+		}
+	}
+	return paginas
+}
+
+// vigiarJanela: fechar a janela da plataforma fecha o Montzion (como no Windows). No Mac o navegador continuaria
+// aberto sem janela nenhuma; aqui ele é fechado junto, com a janela do Compras.gov.br.
+func (a *appNavegador) vigiarJanela(cdp *clienteCDP) {
+	viu, semJanela := false, 0
+	for {
+		select {
+		case <-cdp.Fechado:
+			return
+		case <-time.After(1500 * time.Millisecond):
+		}
+		tem := false
+		for _, t := range paginasAbertas(cdp) {
+			if mesmoSite(t.URL, a.cfg.Plataforma) {
+				tem = true
+			}
+		}
+		switch {
+		case tem:
+			viu, semJanela = true, 0
+		case viu:
+			semJanela++
+			if semJanela >= 2 {
+				registrarLog("janela da plataforma fechada; fechando o Montzion")
+				_, _ = cdp.Chamar("", "Browser.close", nil, 3*time.Second)
+				return
+			}
+		}
+	}
+}
+
+// focar traz a janela da plataforma para a frente (e, se pedido, abre uma página dela).
+func (a *appNavegador) focar(caminho string) {
+	a.mu.Lock()
+	cdp := a.cdp
+	a.mu.Unlock()
+	if cdp == nil {
+		return
+	}
+	for _, t := range paginasAbertas(cdp) {
+		if !mesmoSite(t.URL, a.cfg.Plataforma) {
+			continue
+		}
+		if caminho != "" {
+			if r, err := cdp.Chamar("", "Target.attachToTarget", mapa{"targetId": t.TargetID, "flatten": true}, 5*time.Second); err == nil {
+				var v struct {
+					SessionID string `json:"sessionId"`
+				}
+				_ = json.Unmarshal(r, &v)
+				_, _ = cdp.Chamar(v.SessionID, "Page.navigate", mapa{"url": strings.TrimRight(a.cfg.Plataforma, "/") + caminho}, 5*time.Second)
+				_, _ = cdp.Chamar("", "Target.detachFromTarget", mapa{"sessionId": v.SessionID}, 5*time.Second)
+			}
+		}
+		mostrarJanela(cdp, t.TargetID)
+		return
+	}
+	// Sem janela da plataforma (fechada há instantes): abre outra.
+	_, _ = cdp.Chamar("", "Target.createTarget", mapa{"url": strings.TrimRight(a.cfg.Plataforma, "/") + caminho, "newWindow": true}, 5*time.Second)
+}
+
+// mostrarJanela tira a janela do Dock (se minimizada) e a traz para a frente.
+func mostrarJanela(cdp *clienteCDP, alvo string) {
+	if r, err := cdp.Chamar("", "Browser.getWindowForTarget", mapa{"targetId": alvo}, 5*time.Second); err == nil {
+		var w struct {
+			WindowID int `json:"windowId"`
+			Bounds   struct {
+				WindowState string `json:"windowState"`
+			} `json:"bounds"`
+		}
+		if json.Unmarshal(r, &w) == nil && w.WindowID != 0 && w.Bounds.WindowState == "minimized" {
+			_, _ = cdp.Chamar("", "Browser.setWindowBounds", mapa{"windowId": w.WindowID, "bounds": mapa{"windowState": "normal"}}, 5*time.Second)
+		}
+	}
+	_, _ = cdp.Chamar("", "Target.activateTarget", mapa{"targetId": alvo}, 5*time.Second)
+}
+
+// Pedidos de uma segunda abertura do Montzion: "abrir <caminho>" (link ou só trazer para a frente) e "fechar"
+// (a versão nova vai entrar no lugar).
+const pedidoFechar = "fechar\n"
+const pedidoFocar = "focar\n"
+
+func (a *appNavegador) atender(trava net.Listener) {
+	for {
+		c, err := trava.Accept()
+		if err != nil {
+			return
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+			linha, _ := bufio.NewReader(c).ReadString('\n')
+			switch {
+			case linha == pedidoFechar:
+				registrarLog("pedido para fechar (atualização)")
+				a.fechar()
+				_, _ = c.Write([]byte("ok\n"))
+			case linha == pedidoFocar:
+				a.focar("")
+			default:
+				if caminho := lerPedidoAbrir(linha); caminho != "" {
+					registrarLog("link montzion:// recebido: %s", caminho)
+					a.focar(caminho)
+				}
+			}
+		}(c)
+	}
+}
+
+// fechar fecha o navegador do Montzion (pelo controle; se não fechar em 8 s, encerra o processo).
+func (a *appNavegador) fechar() {
+	a.mu.Lock()
+	cdp := a.cdp
+	a.mu.Unlock()
+	if cdp != nil {
+		_, _ = cdp.Chamar("", "Browser.close", nil, 3*time.Second)
+	}
+	select {
+	case <-a.saiu:
+	case <-time.After(8 * time.Second):
+		if a.cmd != nil && a.cmd.Process != nil {
+			_ = a.cmd.Process.Kill()
+		}
+		<-a.saiu
+	}
+}
+
+// mandarPedido envia um pedido ao Montzion aberto e espera a resposta (se houver). Devolve false se nenhum respondeu.
+func mandarPedido(pedido string, espera time.Duration) bool {
+	c, err := net.DialTimeout("tcp", portaTrava, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(espera))
+	if _, err := c.Write([]byte(pedido)); err != nil {
+		return false
+	}
+	if pedido == pedidoFechar {
+		resposta, _ := bufio.NewReader(c).ReadString('\n')
+		return resposta == "ok\n"
+	}
+	return true
+}
+
+// Janela do Compras.gov.br no modo navegador: abre (ou traz para a frente) a janela do login/sala de disputa.
+func (p *ponte) abrirComprasNavegador() bool {
+	forcar := recarregarComprasForcado.Swap(false)
+	seFechada := recarregarComprasSeFechada.Swap(false)
+	a := p.sessaoLogada(false)
+	if a == nil {
+		if lista := p.janelasCompras("compras", "portal", "login"); len(lista) > 0 {
+			a = lista[0]
+		}
+	}
+	if a != nil {
+		parada := a.url == "" || strings.HasPrefix(a.url, "chrome-error:") || strings.HasPrefix(a.url, "about:")
+		if forcar || (seFechada && parada) {
+			registrarLog("janela do Compras.gov.br: abrindo a página de login de novo (antes em %s)", semValores(a.url))
+			_, _ = p.cdp.Chamar(a.sessao, "Page.navigate", mapa{"url": p.cfg.paginaLogin()}, 10*time.Second)
+		}
+		mostrarJanela(p.cdp, a.alvo)
+		return true
+	}
+	if _, err := p.cdp.Chamar("", "Target.createTarget", mapa{"url": p.cfg.paginaLogin(), "newWindow": true}, 10*time.Second); err != nil {
+		registrarLog("janela do Compras.gov.br: %v", err)
+		return false
+	}
+	return true
+}
+
+// Depois do login, as janelas do Compras.gov.br vão para o Dock (minimizadas); o robô continua usando a sessão delas.
+// A janela da plataforma nunca é minimizada (mesmo se o Compras abriu como aba dela).
+func (p *ponte) esconderComprasNavegador() {
+	janelaDe := func(alvo string) int {
+		r, err := p.cdp.Chamar("", "Browser.getWindowForTarget", mapa{"targetId": alvo}, 5*time.Second)
+		if err != nil {
+			return 0
+		}
+		var w struct {
+			WindowID int `json:"windowId"`
+		}
+		_ = json.Unmarshal(r, &w)
+		return w.WindowID
+	}
+	daPlataforma := map[int]bool{}
+	for _, a := range p.janelasCompras("plataforma") {
+		if id := janelaDe(a.alvo); id != 0 {
+			daPlataforma[id] = true
+		}
+	}
+	feitas := map[int]bool{}
+	for _, a := range p.janelasCompras("compras", "portal", "login") {
+		id := janelaDe(a.alvo)
+		if id == 0 || daPlataforma[id] || feitas[id] {
+			continue
+		}
+		feitas[id] = true
+		if _, err := p.cdp.Chamar("", "Browser.setWindowBounds", mapa{"windowId": id, "bounds": mapa{"windowState": "minimized"}}, 5*time.Second); err != nil {
+			registrarLog("janela do Compras.gov.br: não minimizou: %v", err)
+		}
+	}
+	if len(feitas) == 0 {
+		registrarLog("janela do Compras.gov.br: nenhuma janela separada para minimizar")
+	}
+	// A plataforma volta para a frente.
+	for _, a := range p.janelasCompras("plataforma") {
+		_, _ = p.cdp.Chamar("", "Target.activateTarget", mapa{"targetId": a.alvo}, 5*time.Second)
+		break
+	}
+}

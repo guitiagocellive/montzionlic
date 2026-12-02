@@ -1,4 +1,4 @@
-// Conversa com o aplicativo Montzion para Windows (a "ponte" do robô).
+// Conversa com o aplicativo Montzion para Windows e Mac (a "ponte" do robô).
 // O aplicativo abre o navegador com a plataforma e uma janela do Compras.gov.br onde a pessoa entra com o gov.br.
 // Ele coloca a função window.montzionRobo nesta página: por ela pedimos a lista de disputas, os itens e os lances,
 // e ele responde chamando window.__montzionRoboResposta. Nada disso passa pelo servidor da plataforma.
@@ -9,8 +9,8 @@ declare global {
   interface Window {
     montzionRobo?: (mensagem: string) => void;
     __montzionRoboResposta?: (id: number, dados: unknown) => void;
-    /** Colocado pela janela própria do aplicativo (versão 2.0.2 em diante). */
-    montzionApp?: { versao: string; janelaPropria: boolean };
+    /** Colocado pela janela própria do aplicativo (versão 2.0.2 em diante). sistema: "mac" no Mac (3.1.50+); sem ele, Windows. */
+    montzionApp?: { versao: string; janelaPropria: boolean; sistema?: string };
   }
 }
 
@@ -37,7 +37,7 @@ export const noAplicativo = () => typeof window !== "undefined" && !!window.mont
 export const temPonte = () => typeof window !== "undefined" && typeof window.montzionRobo === "function";
 
 export function chamar<T>(tipo: string, dados: Record<string, unknown> = {}, tempoMs = 20_000): Promise<T> {
-  if (!temPonte()) return Promise.reject(new Error("Abra a plataforma pelo aplicativo Montzion para Windows para usar o robô."));
+  if (!temPonte()) return Promise.reject(new Error("Abra a plataforma pelo aplicativo Montzion (Windows ou Mac) para usar o robô."));
   instalarResposta();
   const id = proximo++;
   return new Promise<T>((ok, erro) => {

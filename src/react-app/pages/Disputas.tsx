@@ -973,7 +973,7 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
         <section className="cartao disputas-aviso entrar">
           <Download />
           <div>
-            <h2>{antigo ? "Atualize o aplicativo Montzion" : "O robô funciona pelo aplicativo do Windows"}</h2>
+            <h2>{antigo ? "Atualize o aplicativo Montzion" : "O robô funciona pelo aplicativo Montzion (Windows e Mac)"}</h2>
             <p className="texto-suave">
               {antigo
                 ? "Esta versão do aplicativo ainda usa o robô antigo. Baixe o instalador e abra: ele atualiza sozinho, sem perder nada."

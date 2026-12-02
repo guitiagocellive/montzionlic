@@ -295,7 +295,7 @@ export function Acompanhamento({ modo = "acompanhamento" }: { modo?: "acompanham
         <section className="cartao disputas-aviso entrar">
           <Download />
           <div>
-            <h2>{antigo ? "Atualize o aplicativo Montzion" : "O acompanhamento funciona pelo aplicativo do Windows"}</h2>
+            <h2>{antigo ? "Atualize o aplicativo Montzion" : "O acompanhamento funciona pelo aplicativo Montzion (Windows e Mac)"}</h2>
             <p className="texto-suave">
               {antigo
                 ? "Esta versão do aplicativo ainda não lê as participações. Vá em Configurações → Aplicativo e clique em Verificar atualização."
