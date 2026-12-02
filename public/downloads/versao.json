@@ -3,5 +3,6 @@
   "data": "2026-12-01",
   "novidades": [
     "Volta a funcionar com o Compras.gov.br depois da mudança de 01/12: o Compras passou a usar endereços novos (com \"/api\") e a lista de disputas, o acompanhamento e o cadastro de propostas davam erro 404. O robô usa os endereços novos e, se o Compras voltar aos antigos, troca sozinho."
-  ]
+  ],
+  "mac": "3.1.49"
 }

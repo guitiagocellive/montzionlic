@@ -19,8 +19,14 @@ for ARCH in arm64 amd64; do
   CGO_ENABLED=0 GOOS=darwin GOARCH=$ARCH go build -trimpath -o "$TMP/montzion-$ARCH" .
 done
 python3 gerar_mac.py "$TMP/montzion-arm64" "$TMP/montzion-amd64" recursos/montzion.ico ../public/icones/icone-512.png "$VERSAO" "$TMP"
-"$RCODESIGN" sign "$TMP/Montzion.app"
-"$RCODESIGN" verify "$TMP/Montzion.app/Contents/MacOS/montzion"
+"$RCODESIGN" sign "$TMP/Montzion.app" >/dev/null
+# Confere a assinatura (o "rcodesign verify" acusa erro falso em assinatura ad-hoc): as duas arquiteturas assinadas,
+# com o Info.plist e os recursos do pacote amarrados.
+INFO=$("$RCODESIGN" print-signature-info "$TMP/Montzion.app/Contents/MacOS/montzion")
+for MARCA in "CodeSignatureFlags(ADHOC)" "identifier: br.com.montzion.app" "Info (1)" "Resources (3)"; do
+  [ "$(grep -cF "$MARCA" <<<"$INFO")" -ge 2 ] || { echo "assinatura sem: $MARCA" >&2; exit 1; }
+done
+[ -f "$TMP/Montzion.app/Contents/_CodeSignature/CodeResources" ] || { echo "pacote sem CodeResources" >&2; exit 1; }
 mkdir -p ../public/downloads
 python3 empacotar_mac.py "$TMP/Montzion.app" ../public/downloads/Montzion-Mac.zip
 ls -la ../public/downloads/Montzion-Mac.zip
