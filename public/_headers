@@ -5,7 +5,16 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Robots-Tag: noindex, nofollow
 
-/downloads/*
+/downloads/Montzion-Instalador.exe
   Content-Type: application/vnd.microsoft.portable-executable
   Content-Disposition: attachment; filename="Montzion-Instalador.exe"
   Cache-Control: public, max-age=3600
+
+/downloads/Montzion-Mac.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="Montzion-Mac.zip"
+  Cache-Control: public, max-age=3600
+
+/downloads/versao.json
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-cache

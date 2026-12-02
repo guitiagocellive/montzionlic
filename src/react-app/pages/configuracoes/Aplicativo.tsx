@@ -96,7 +96,7 @@ function AtualizacaoApp() {
               Se houver disputa com o robô ligado, atualize depois que ela acabar.
             </p>
           </div>
-          <a className="botao acento" href={mac ? LINK_MAC : LINK_WINDOWS} download={mac ? "Montzion-Mac.zip" : "Montzion-Instalador.exe"}>
+          <a className="botao acento" href={mac ? `${LINK_MAC}?v=${versaoPublicada}` : LINK_WINDOWS} download={mac ? "Montzion-Mac.zip" : "Montzion-Instalador.exe"}>
             <Download /> Baixar versão {versaoPublicada}
           </a>
         </div>
@@ -272,7 +272,7 @@ function BaixarMac({ versao }: { versao: string }) {
             acompanhamento. Para Macs com chip Apple (M1, M2, M3, M4) e com Intel, macOS 11 ou mais novo. Versão {versao}.
           </p>
         </div>
-        <a className="botao acento" href={LINK_MAC} download="Montzion-Mac.zip">
+        <a className="botao acento" href={`${LINK_MAC}?v=${versao}`} download="Montzion-Mac.zip">
           <Apple /> Baixar para Mac
         </a>
       </div>
