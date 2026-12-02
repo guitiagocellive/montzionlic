@@ -81,8 +81,10 @@ type ponte struct {
 	estavaLogado    bool // para esconder a janela só na hora em que o login acontece
 	// Modo navegador (Mac): script que avisa a plataforma que ela está no aplicativo, posto em cada janela dela.
 	scriptPlataforma string
-	motor            *motor
-	recargasLogin    []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
+	// Modo navegador (Mac): script posto nas janelas do gov.br/Compras (pop-ups abrem na própria janela).
+	scriptCompras string
+	motor         *motor
+	recargasLogin []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
 }
 
 var (
@@ -223,12 +225,21 @@ func (p *ponte) prepararSessao(sessao, tipo string) {
 	_, _ = p.cdp.Chamar(sessao, "Runtime.enable", nil, 10*time.Second)
 	if tipo == "plataforma" {
 		if p.scriptPlataforma != "" {
+			_, _ = p.cdp.Chamar(sessao, "Page.enable", nil, 10*time.Second) // sem ele o script não entra nas próximas páginas
 			_, _ = p.cdp.Chamar(sessao, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": p.scriptPlataforma}, 10*time.Second)
 		}
 		if _, err := p.cdp.Chamar(sessao, "Runtime.addBinding", map[string]any{"name": "montzionRobo"}, 10*time.Second); err != nil {
 			registrarLog("ponte: não ligou a função do robô: %v", err)
 		}
-	} else if tipo == "compras" {
+	} else if p.scriptCompras != "" {
+		// Vale do próximo documento em diante (a página atual já carregou) e em todos os quadros.
+		_, _ = p.cdp.Chamar(sessao, "Page.enable", nil, 10*time.Second)
+		if _, err := p.cdp.Chamar(sessao, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": p.scriptCompras}, 10*time.Second); err != nil {
+			registrarLog("ponte: não preparou os pop-ups da janela do Compras: %v", err)
+		}
+		_, _ = p.cdp.Chamar(sessao, "Runtime.evaluate", map[string]any{"expression": p.scriptCompras}, 10*time.Second)
+	}
+	if tipo == "compras" {
 		_, _ = p.cdp.Chamar(sessao, "Network.enable", map[string]any{"maxResourceBufferSize": 8 << 20, "maxTotalBufferSize": 32 << 20}, 10*time.Second)
 	}
 }

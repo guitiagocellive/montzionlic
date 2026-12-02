@@ -1,8 +1,10 @@
 {
-  "versao": "3.1.49",
-  "data": "2026-12-01",
+  "versao": "3.1.50",
+  "data": "2026-12-02",
   "novidades": [
-    "Volta a funcionar com o Compras.gov.br depois da mudança de 01/12: o Compras passou a usar endereços novos (com \"/api\") e a lista de disputas, o acompanhamento e o cadastro de propostas davam erro 404. O robô usa os endereços novos e, se o Compras voltar aos antigos, troca sozinho."
+    "Mac: depois do login no gov.br, a página \"Você está sendo redirecionado ao módulo de Dispensas…\" ficava parada (o Chrome bloqueava a janela da sala de disputa). Agora a sala abre na própria janela do Compras e o robô entra sozinho, como no Windows.",
+    "Mac: abrir o Montzion baixado com a mesma versão já instalada abre a da pasta Aplicativos, sem copiar de novo.",
+    "Windows: nenhuma mudança (pode atualizar quando quiser)."
   ],
-  "mac": "3.1.49"
+  "mac": "3.1.50"
 }

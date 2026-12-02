@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -36,14 +37,20 @@ func main() {
 		}
 	}()
 	caminho := caminhoDoLink(args)
+	eu, err := os.Executable()
+	if err != nil {
+		registrarLog("não achou o próprio arquivo: %v", err)
+	}
 	if bundle := pacoteApp(); bundle != "" {
 		if novo := instalarNoMac(bundle); novo != "" {
 			// A cópia instalada abre no lugar desta.
-			if err := exec.Command("/usr/bin/open", "-n", novo).Run(); err != nil {
-				registrarLog("não abriu %s: %v", novo, err)
-			} else {
+			saida, err := exec.Command("/usr/bin/open", "-n", novo).CombinedOutput()
+			if err == nil {
 				return
 			}
+			registrarLog("não abriu %s pelo Finder: %v %s", novo, err, strings.TrimSpace(string(saida)))
+			// Segue com o programa da cópia instalada (o desta pasta temporária do Mac pode já não existir).
+			eu = filepath.Join(novo, "Contents", "MacOS", "montzion")
 		}
 	}
 	if l, err := net.Listen("tcp", portaTrava); err != nil {
@@ -60,9 +67,7 @@ func main() {
 	} else {
 		l.Close()
 	}
-	eu, err := os.Executable()
-	if err != nil {
-		registrarLog("não achou o próprio arquivo: %v", err)
+	if eu == "" {
 		rodarFundo(caminho)
 		return
 	}
@@ -73,7 +78,7 @@ func main() {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		registrarLog("não abriu em segundo plano: %v", err)
-		rodarFundo(caminho)
+		rodarFundo(caminho) // aqui mesmo
 		return
 	}
 	_ = cmd.Process.Release()
@@ -165,6 +170,9 @@ func instalarNoMac(bundle string) string {
 		}
 	}
 	atualizacao := destino != ""
+	if atualizacao && versaoDoApp(destino) == versao {
+		return destino // a mesma versão já está em Aplicativos: abre a de lá, sem copiar de novo
+	}
 	if !atualizacao {
 		if dialogo("Instalar o Montzion na pasta Aplicativos deste Mac?\n\nDepois é só abrir pelo Launchpad ou pela pasta Aplicativos (dica: arraste o ícone para o Dock).", bundle, "Agora não", "Instalar") != "Instalar" {
 			return ""
@@ -206,6 +214,19 @@ func copiarApp(origem, destino string) error {
 		return err
 	}
 	return os.Rename(novo, destino)
+}
+
+// versaoDoApp: a versão escrita no Info.plist de um Montzion.app ("" se não der para ler).
+func versaoDoApp(app string) string {
+	dados, err := os.ReadFile(filepath.Join(app, "Contents", "Info.plist"))
+	if err != nil {
+		return ""
+	}
+	m := regexp.MustCompile(`<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>`).FindSubmatch(dados)
+	if m == nil {
+		return ""
+	}
+	return string(m[1])
 }
 
 func esperarTravaLivre(espera time.Duration) {

@@ -28,6 +28,51 @@ func scriptAplicativo(sistema string) string {
 // Página mostrada enquanto o navegador liga (a plataforma entra logo depois, já com a função do robô).
 const paginaAbrindo = `data:text/html;charset=utf-8,<!doctype html><title>Montzion</title><body style="margin:0;display:flex;height:100vh;align-items:center;justify-content:center;font:15px -apple-system,system-ui,sans-serif;color:%236b7280;background:%23f7f8fa">Abrindo o Montzion…</body>`
 
+// scriptPopupsCompras: nas janelas do gov.br/Compras.gov.br (modo navegador), pop-ups e formulários que abririam
+// outra janela abrem na própria janela, como a janela do Compras faz no Windows. O portal abre a sala de disputa
+// assim ("Você está sendo redirecionado ao módulo de Dispensas…") e o Chrome bloqueia pop-up aberto por script.
+// Avisos do portal (/popup/popup.asp) são descartados. Só endereços do gov.br (ou do próprio site da página).
+const scriptPopupsCompras = `(() => {
+  if (window.__montzionPopups) return;
+  window.__montzionPopups = true;
+  const ehAviso = (u) => /\/popup\/|popup\.asp/i.test(u);
+  const mesmoLugar = (u) => {
+    try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) && (/\.gov\.br$/i.test(x.hostname) || x.host === location.host); } catch (e) { return false; }
+  };
+  const original = window.open;
+  window.open = function (u, nome, specs) {
+    let alvo = "";
+    try { alvo = new URL(String(u || ""), location.href).href; } catch (e) {}
+    if (!u || ehAviso(alvo) || /^about:/i.test(alvo)) return null;
+    if (mesmoLugar(alvo)) { window.top.location.href = alvo; return null; }
+    return original.apply(this, arguments);
+  };
+  // Formulário com target de janela nova (_blank ou nome que não é de um quadro desta página): vai para a janela toda.
+  const ajustar = (f) => {
+    try {
+      const t = (f.getAttribute("target") || "").trim();
+      if (!t || /^_(self|parent|top)$/i.test(t)) return;
+      let quadro = false;
+      try { quadro = !!window.top.frames[t]; } catch (e) {}
+      if (!quadro && mesmoLugar(f.action || location.href)) f.target = "_top";
+    } catch (e) {}
+  };
+  document.addEventListener("submit", (e) => ajustar(e.target), true);
+  const enviar = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () { ajustar(this); return enviar.apply(this, arguments); };
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest ? e.target.closest("a[target]") : null;
+    if (!a) return;
+    const t = (a.getAttribute("target") || "").trim();
+    let quadro = false;
+    try { quadro = !!window.top.frames[t]; } catch (e2) {}
+    if (/^_blank$/i.test(t) || (!quadro && !/^_(self|parent|top)$/i.test(t))) {
+      if (ehAviso(a.href)) { e.preventDefault(); return; }
+      if (mesmoLugar(a.href)) a.target = "_top";
+    }
+  }, true);
+})();`
+
 // argumentosNavegador: o navegador com perfil próprio, porta de controle e sem frear as janelas que ficam atrás
 // ou minimizadas (a janela do Compras.gov.br trabalha minimizada durante a disputa).
 func argumentosNavegador(porta int, perfil string) []string {
@@ -99,6 +144,7 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 			}
 			p := novaPonte(a.cfg, cdp)
 			p.scriptPlataforma = scriptAplicativo(a.sistema)
+			p.scriptCompras = scriptPopupsCompras
 			p.abrirCompras = p.abrirComprasNavegador
 			p.esconderCompras = p.esconderComprasNavegador
 			go a.vigiarJanela(cdp)

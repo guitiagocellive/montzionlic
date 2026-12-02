@@ -360,7 +360,10 @@ aplicativo, sem barra de endereço, com um perfil só do Montzion (`~/Library/Ap
 separado do Chrome da pessoa) e a porta de controle local (`--remote-debugging-port`). A ponte do robô é a mesma do
 Windows (`desktop/app_navegador.go`): a plataforma recebe `window.montzionApp` (com `sistema: "mac"`) e a função do
 robô; a janela do Compras.gov.br abre como outra janela do mesmo Chrome e vai para o Dock (minimizada) depois do login;
-o Chrome abre sem frear janelas minimizadas, para o robô seguir com ela no Dock. Fechar a janela da plataforma fecha o
+o Chrome abre sem frear janelas minimizadas, para o robô seguir com ela no Dock. Nas janelas do gov.br/Compras, pop-ups e
+formulários que abririam janela nova abrem na própria janela (`scriptPopupsCompras`, como o Windows faz com a janela
+do Compras): o portal abre a sala de disputa assim ("Você está sendo redirecionado…") e o Chrome bloqueia pop-up
+aberto por script. Os scripts das páginas precisam de `Page.enable` na sessão para valer nas próximas páginas. Fechar a janela da plataforma fecha o
 Montzion (e a janela do gov.br).
 
 `desktop/main_darwin.go`: aberto de fora da pasta Aplicativos, o Montzion.app oferece se copiar para lá (com o
