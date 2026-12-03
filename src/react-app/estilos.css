@@ -16665,3 +16665,21 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
   border-color: color-mix(in oklab, #0ea5e9 28%, transparent);
   color: color-mix(in oklab, #0ea5e9 75%, var(--texto));
 }
+
+/* Aplicativo antigo demais para o Compras.gov.br de agora: faixa no topo de todas as páginas. */
+.faixa-atualizar {
+  align-items: center;
+  margin-bottom: 14px;
+  border: 1px solid color-mix(in oklab, var(--amarelo) 35%, transparent);
+}
+.faixa-atualizar span {
+  flex: 1;
+}
+.faixa-atualizar .botao {
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .faixa-atualizar {
+    flex-wrap: wrap;
+  }
+}

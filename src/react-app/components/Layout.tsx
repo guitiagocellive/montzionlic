@@ -1,4 +1,4 @@
-import { LogOut, MonitorDown, Moon, Settings, ShieldCheck, Sparkle, Sun, UserRound } from "lucide-react";
+import { Download, LogOut, MonitorDown, Moon, Settings, ShieldCheck, Sparkle, Sun, TriangleAlert, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Usuario } from "../../shared/tipos";
 import { api } from "../api";
@@ -195,6 +195,18 @@ export function Layout({ usuario, caminho, aoSair, aoMudarUsuario, children }: P
         </header>
 
         <main className="conteudo">
+          {app && appDesatualizado() && caminho !== "/configuracoes/aplicativo" && (
+            <div className="alerta aviso faixa-atualizar">
+              <TriangleAlert />
+              <span>
+                <strong>Atualize o aplicativo Montzion</strong> (você está na versão {window.montzionApp?.versao}). Em 01/12 o Compras.gov.br mudou os
+                endereços dele e esta versão não consegue mais ler disputas, acompanhamento nem cadastrar propostas.
+              </span>
+              <a className="botao acento pequeno" {...link("/configuracoes/aplicativo")}>
+                <Download /> Atualizar
+              </a>
+            </div>
+          )}
           {/* Cada página entra com um leve fade (a chave muda com o caminho). */}
           <div key={caminho} className={PAGINAS_LEVES.test(caminho) ? "pagina-leve" : "pagina-entrar"}>
             {children}
@@ -204,4 +216,16 @@ export function Layout({ usuario, caminho, aoSair, aoMudarUsuario, children }: P
       </div>
     </div>
   );
+}
+
+/** Versão mínima do aplicativo que ainda funciona com o Compras.gov.br (endereços com /api desde 01/12/2026). */
+const VERSAO_MINIMA_APP = "3.1.49";
+
+function appDesatualizado() {
+  const v = window.montzionApp?.versao;
+  if (!v) return false;
+  const a = v.split(".").map((n) => parseInt(n, 10) || 0);
+  const b = VERSAO_MINIMA_APP.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  return false;
 }
