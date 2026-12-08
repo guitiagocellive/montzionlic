@@ -4,6 +4,7 @@ import { type AvisoAcomp, avisosDe, idEmpresa, type CompraAcomp, dataDe, montarC
 import { api, mensagemDeErro } from "../../api";
 import { Paginacao } from "../../components/Paginacao";
 import { avisar, Modal } from "../../components/Ui";
+import { EsqueletoCartoes } from "../../components/Esqueleto";
 import { formatarMoeda } from "../../formato";
 import { link } from "../../rota";
 import { CadastroProposta, NovaProposta } from "./CadastroProposta";
@@ -307,12 +308,7 @@ export function Acompanhamento({ modo = "acompanhamento" }: { modo?: "acompanham
           </div>
         </section>
       ) : !painel ? (
-        <section className="cartao disputas-aviso entrar">
-          <RefreshCw className="girando" />
-          <div>
-            <h2>Carregando…</h2>
-          </div>
-        </section>
+        <EsqueletoCartoes quantos={4} rotulo="Carregando as participações" />
       ) : !temGuardado && (!painel.conectado || fase === "sem-login" || fase === "aguardando-login") ? (
         // O popup "Entre na sua conta gov.br" abre sozinho por cima; aqui fica só uma linha discreta.
         <SemContaGovBr
@@ -331,6 +327,7 @@ export function Acompanhamento({ modo = "acompanhamento" }: { modo?: "acompanham
             <p className={painel.problema ? "alerta erro" : "texto-suave"}>
               {painel.problema || "A primeira leitura leva até 1 minuto. Se o Compras.gov.br pedir para confirmar que você não é um robô, a janela dele aparece para você resolver."}
             </p>
+            {!painel.problema && <EsqueletoCartoes quantos={3} rotulo="Lendo as suas participações" />}
             {painel.problema && (
               <div className="linha-acoes">
                 <button className="botao acento" onClick={atualizar}>
@@ -441,7 +438,10 @@ export function Acompanhamento({ modo = "acompanhamento" }: { modo?: "acompanham
             </p>
           )}
 
-          {lista.length === 0 && !faltaLer ? (
+          {lista.length === 0 && !faltaLer && (painel.buscando || painel.deCache) ? (
+            // Ainda lendo no Compras.gov.br: não diz "nenhuma" antes da hora.
+            <EsqueletoCartoes quantos={4} rotulo="Lendo o Compras.gov.br" />
+          ) : lista.length === 0 && !faltaLer ? (
             <p className="texto-fraco vazio-acomp">
               {cadastradasModo
                 ? "Nenhuma licitação aguardando a sessão. Quando você cadastrar uma proposta no Compras.gov.br, ela aparece aqui até a sessão abrir."
@@ -465,9 +465,10 @@ export function Acompanhamento({ modo = "acompanhamento" }: { modo?: "acompanham
             </div>
           )}
           {faltaLer && (
-            <p className="texto-suave carregando-marcas">
-              <RefreshCw className="girando" size={16} /> Buscando a página {paginaAtual} no Compras.gov.br…
-            </p>
+            <>
+              <p className="texto-suave pequeno">Buscando a página {paginaAtual} no Compras.gov.br…</p>
+              <EsqueletoCartoes quantos={4} rotulo={`Buscando a página ${paginaAtual}`} />
+            </>
           )}
           <Paginacao
             pagina={paginaAtual}
@@ -949,9 +950,9 @@ function JanelaCompra({
         {naFaseDeCadastro ? (
           <PropostaCadastrada chave={c.chave} nome={nomeCompra(c)} cnpj={cnpj} />
         ) : !lidos ? (
-          <div className="carregando-compra">
-            <RefreshCw className="girando" size={18} />
-            <span>Lendo os itens, a sua participação e as mensagens desta licitação…</span>
+          <div className="carregando-compra-esqueleto">
+            <p className="texto-suave pequeno">Lendo os itens, a sua participação e as mensagens desta licitação…</p>
+            <EsqueletoCartoes quantos={3} comAvatar={false} rotulo="Lendo os itens desta licitação" />
           </div>
         ) : itemAberto ? (
           <ItemCompras

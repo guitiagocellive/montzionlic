@@ -1,4 +1,5 @@
-import { CheckSquare, Loader2, Plus, RefreshCw, Search, Square } from "lucide-react";
+import { CheckSquare, Plus, RefreshCw, Search, Square } from "lucide-react";
+import { EsqueletoTabela } from "../../components/Esqueleto";
 import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../../components/Ui";
 import { type ItemPncp, listarItens, type ResultadoPncp, semAcento } from "../../pncp";
@@ -68,9 +69,7 @@ export function EscolherItensPncp({
             </button>
           </div>
         ) : !itens ? (
-          <p className="texto-fraco carregando-linha">
-            <Loader2 className="girando" /> Buscando os itens no PNCP…
-          </p>
+          <EsqueletoTabela linhas={5} colunas={3} />
         ) : itens.length === 0 ? (
           <p className="texto-fraco">O órgão ainda não publicou os itens no PNCP. Você pode adicionar a licitação e lançar os itens depois na ficha.</p>
         ) : (

@@ -16,6 +16,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { EsqueletoLinhas, Osso } from "../components/Esqueleto";
 import { diasAte, ETAPAS_EXECUCAO, ETAPAS_LICITACAO, ETAPAS_LICITACAO_ATIVAS } from "../../shared/negocio";
 import { podeEditar, podeVer } from "../../shared/permissoes";
 import type { Alerta, Usuario } from "../../shared/tipos";
@@ -110,10 +111,10 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                     <Icone />
                   </span>
                 </div>
-                <div className="kpi-valor">{k.valor}</div>
+                <div className="kpi-valor">{dados ? k.valor : <Osso l={56} a={28} />}</div>
                 <div className="kpi-det">
                   {k.classe === "bom" && <TrendingUp />}
-                  {k.det}
+                  {dados ? k.det : <Osso l="70%" a={11} />}
                 </div>
               </a>
             );
@@ -138,10 +139,10 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                 return (
                   <div key={e.chave} className="barra-coluna">
                     <div className="barra-trilho">
-                      <span className="barra-valor">{total}</span>
+                      <span className="barra-valor">{dados ? total : ""}</span>
                       <div
-                        className={`barra ${total === maxEtapa && total > 0 ? "destaque" : ""}`}
-                        style={{ height: `${(total / maxEtapa) * 78}%`, ["--i" as string]: i }}
+                        className={`barra ${!dados ? "osso" : total === maxEtapa && total > 0 ? "destaque" : ""}`}
+                        style={{ height: dados ? `${(total / maxEtapa) * 78}%` : `${24 + ((i * 17) % 40)}%`, ["--i" as string]: i }}
                       />
                     </div>
                     <span className="barra-rotulo">{e.nome}</span>
@@ -162,7 +163,7 @@ export function Painel({ usuario }: { usuario: Usuario }) {
             )}
           </div>
           {alertas === null ? (
-            <p className="texto-fraco pequeno">Carregando…</p>
+            <EsqueletoLinhas linhas={4} rotulo="Carregando os alertas" />
           ) : alertas.length === 0 ? (
             <p className="texto-fraco pequeno">Nenhum alerta. Tudo em dia.</p>
           ) : (
@@ -194,7 +195,9 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                 Calendário <ArrowUpRight size={14} />
               </a>
             </div>
-            {!dados?.proximasSessoes.length ? (
+            {!dados ? (
+              <EsqueletoLinhas linhas={4} rotulo="Carregando as próximas sessões" />
+            ) : !dados.proximasSessoes.length ? (
               <p className="texto-fraco pequeno">Nenhuma sessão nos próximos 7 dias.</p>
             ) : (
               dados.proximasSessoes.slice(0, 5).map((s) => {
@@ -235,11 +238,11 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                 <>
                   <div>
                     <span>Vendido em empenhos</span>
-                    <strong>{formatarMoeda(dados?.valores.vendido ?? 0)}</strong>
+                    <strong>{dados ? formatarMoeda(dados.valores.vendido ?? 0) : <Osso l={90} a={18} />}</strong>
                   </div>
                   <div>
                     <span>Lucro previsto</span>
-                    <strong className="texto-verde">{formatarMoeda(dados?.valores.lucro ?? 0)}</strong>
+                    <strong className="texto-verde">{dados ? formatarMoeda(dados.valores.lucro ?? 0) : <Osso l={90} a={18} />}</strong>
                   </div>
                 </>
               )}
@@ -247,11 +250,11 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                 <>
                   <div>
                     <span>Atas vigentes</span>
-                    <strong>{dados?.atas.vigentes ?? 0}</strong>
+                    <strong>{dados ? dados.atas.vigentes ?? 0 : <Osso l={28} a={18} />}</strong>
                   </div>
                   <div>
                     <span>Vencem em 30 dias</span>
-                    <strong className={(dados?.atas.vencendo ?? 0) > 0 ? "texto-amarelo" : ""}>{dados?.atas.vencendo ?? 0}</strong>
+                    <strong className={(dados?.atas.vencendo ?? 0) > 0 ? "texto-amarelo" : ""}>{dados ? dados.atas.vencendo ?? 0 : <Osso l={28} a={18} />}</strong>
                   </div>
                 </>
               )}
@@ -262,7 +265,7 @@ export function Painel({ usuario }: { usuario: Usuario }) {
                   <div key={e.chave} className="mini-etapa" style={{ ["--cor-etapa" as string]: e.cor }}>
                     <span className="coluna-ponto" />
                     <span>{e.nome}</span>
-                    <strong>{conta(dados?.execucoesPorEtapa, e.chave)}</strong>
+                    <strong>{dados ? conta(dados.execucoesPorEtapa, e.chave) : <Osso l={20} a={14} />}</strong>
                   </div>
                 ))}
               </div>

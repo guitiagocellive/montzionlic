@@ -5,6 +5,7 @@ import { type CompraDisputa, type ConfigItemRobo, FAIXA_FECHADA, FASES, ITEM_ROB
 import type { Usuario } from "../../shared/tipos";
 import { api, mensagemDeErro } from "../api";
 import { avisar, Modal, Vazio } from "../components/Ui";
+import { EsqueletoCartoes, EsqueletoLinhas } from "../components/Esqueleto";
 import { paraNumero } from "../formato";
 import { link } from "../rota";
 import { noAplicativo, type PainelRobo, ponte, type RelatorioDisputa, type ResultadoTesteRobo, temPonte } from "../robo/ponte";
@@ -666,9 +667,7 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
             </div>
             {erro && <p className="alerta erro">{erro}</p>}
             {!lida && (
-              <p className="texto-fraco carregando-linha">
-                <RefreshCw className="girando" /> Lendo os itens…
-              </p>
+              <EsqueletoCartoes quantos={2} comAvatar={false} rotulo="Lendo os itens" />
             )}
             {itens
               .filter((i) => abaDoItem(i.fase) === abaAtual)
@@ -991,6 +990,7 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
           texto="Entre na sua conta gov.br e as disputas que estão acontecendo aparecem aqui. O mesmo login conecta Cadastradas e Acompanhamento."
         />
       ) : fase === "entrando" || fase === "buscando" || (fase === "erro-lista" && !compras.length) ? (
+        <>
         <section className="cartao disputas-aviso entrar">
           {fase === "erro-lista" ? <TriangleAlert /> : <RefreshCw className="girando" />}
           <div>
@@ -1019,6 +1019,9 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
             )}
           </div>
         </section>
+        {/* Enquanto busca as disputas: o lugar delas já aparece carregando (em vez de vazio). */}
+        {fase !== "erro-lista" && <EsqueletoCartoes quantos={3} rotulo="Buscando as disputas" />}
+        </>
       ) : (
         <>
           <div className="disputas-topo">
@@ -1077,7 +1080,11 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
               <RefreshCw size={14} className="girando" /> Conferindo {conferindo} compra(s) no Compras.gov.br…
             </p>
           )}
-          {ativas.length === 0 && conferindo > 0 ? null : ativas.length === 0 ? (
+          {ativas.length === 0 && conferindo > 0 ? (
+            // Ainda conferindo as compras: o lugar das disputas fica carregando (antes ficava vazio e as disputas
+            // apareciam de uma vez, com corte seco).
+            <EsqueletoCartoes quantos={Math.min(conferindo, 4)} rotulo="Conferindo as compras" />
+          ) : ativas.length === 0 ? (
             <section className="cartao">
               <Vazio icone={<TriangleAlert />} titulo={`Nenhuma ${aba === "pregao" ? "disputa de pregão" : "dispensa"} acontecendo agora`}>
                 Quando uma disputa sua começar no Compras.gov.br, ela aparece aqui sozinha.
@@ -1085,7 +1092,10 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
               </Vazio>
             </section>
           ) : (
-            <div className="lista-disputas">{ativas.map(cartaoCompra)}</div>
+            <>
+              <div className="lista-disputas">{ativas.map(cartaoCompra)}</div>
+              {conferindo > 0 && <EsqueletoCartoes quantos={Math.min(conferindo, 2)} rotulo="Conferindo mais compras" />}
+            </>
           )}
           {semDisputa.length > 0 && (
             <details className="sem-disputa">
@@ -1175,9 +1185,7 @@ function JanelaRelatorios({ aoFechar }: { aoFechar: () => void }) {
       ) : erro ? (
         <p className="alerta erro">{erro}</p>
       ) : !lista ? (
-        <p className="texto-suave carregando-linha">
-          <RefreshCw className="girando" /> Lendo os relatórios…
-        </p>
+        <EsqueletoCartoes quantos={3} comAvatar={false} rotulo="Lendo os relatórios" />
       ) : !lista.length ? (
         <p className="texto-suave">
           Nenhum relatório ainda. Quando a disputa de um item seu terminar, o aplicativo salva aqui o resultado, os tempos de reação do robô e a linha do tempo completa.
@@ -1311,9 +1319,7 @@ function JanelaClassificacao({ compra, item, titulo, quatro, aoFechar }: { compr
   return (
     <Modal titulo={`Classificação · ${titulo}`} aoFechar={aoFechar}>
       {!estado ? (
-        <p className="texto-suave carregando-linha">
-          <RefreshCw className="girando" /> Lendo a classificação no Compras.gov.br…
-        </p>
+        <EsqueletoLinhas linhas={6} rotulo="Lendo a classificação no Compras.gov.br" />
       ) : estado.erro ? (
         <p className="alerta erro">{estado.erro}</p>
       ) : !estado.posicoes?.length ? (
@@ -1479,9 +1485,7 @@ function ItensDoGrupo({ chave, grupo, automatico }: { chave: string; grupo: numb
         (erro ? (
           <p className="texto-fraco pequeno">{erro}</p>
         ) : !itens ? (
-          <p className="texto-fraco pequeno carregando-linha">
-            <RefreshCw className="girando" size={14} /> Lendo os itens do grupo…
-          </p>
+          <EsqueletoLinhas linhas={3} rotulo="Lendo os itens do grupo" />
         ) : (
           <ul>
             {itens.map((x) => (

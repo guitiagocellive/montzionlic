@@ -771,7 +771,7 @@ function PropostasConfig() {
           </button>
         </div>
         {contas === null ? (
-          <Carregando />
+          <Carregando tipo="linhas" linhas={3} />
         ) : contas.length === 0 ? (
           <p className="texto-fraco pequeno">Cadastre as contas que aparecem nas propostas para o órgão pagar.</p>
         ) : (
@@ -996,7 +996,7 @@ function Equipe({ usuarioAtual }: { usuarioAtual: Usuario }) {
           </button>
         </div>
         {usuarios === null ? (
-          <Carregando />
+          <Carregando tipo="cartoes" linhas={3} />
         ) : (
           <div className="lista-membros">
             {usuarios.map((u) => (

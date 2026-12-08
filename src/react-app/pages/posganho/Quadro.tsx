@@ -83,7 +83,7 @@ export function QuadroExecucao({ usuario }: { usuario: Usuario }) {
       </div>
 
       {execucoes === null ? (
-        <Carregando />
+        <Carregando tipo="quadro" />
       ) : (
         <div className="entrar" style={{ ["--i" as string]: 2 }}>
           <Kanban
@@ -218,7 +218,7 @@ function ModalNovoEmpenho({ aoFechar }: { aoFechar: () => void }) {
         </div>
 
         {ganhas === null ? (
-          <Carregando />
+          <Carregando tipo="quadro" />
         ) : modo === "plataforma" ? (
           <>
             <p className="texto-suave pequeno" style={{ margin: 0 }}>

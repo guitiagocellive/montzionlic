@@ -1,4 +1,5 @@
 import { BotaoCadastrarCompra } from "./CadastroProposta";
+import { EsqueletoCartoes } from "../../components/Esqueleto";
 import {
   Eye,
   Ban,
@@ -516,7 +517,10 @@ export function BuscarLicitacoes({ usuario }: { usuario: Usuario }) {
 
       {erro && <p className="alerta erro">{erro}</p>}
 
-      {resultados === null ? (
+      {buscando && (resultados === null || resultados.length === 0) ? (
+        // Buscando: o lugar dos resultados fica carregando (em vez de "nenhuma licitação" ou da tela parada).
+        <EsqueletoCartoes quantos={5} comAvatar={false} rotulo="Buscando no PNCP" />
+      ) : resultados === null ? (
         <section className="cartao">
           <Vazio icone={<FileSearch />} titulo={buscando ? "Buscando no PNCP…" : "Escolha os filtros e clique em Buscar"}>
             Dica: clique na lupa para buscar pelo produto (notebook, uniforme…), ou informe o número da licitação ou a UASG. Os estados, portais e modalidades

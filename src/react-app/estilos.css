@@ -16739,3 +16739,132 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
   color: var(--vermelho);
   font-size: 0.85rem;
 }
+
+/* ---------- Esqueleto de carregamento (blocos que pulsam onde o conteúdo vai aparecer) ---------- */
+.osso {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--superficie-3);
+  animation: osso-pulso 1.4s ease-in-out infinite;
+}
+.osso.circulo {
+  border-radius: 50%;
+}
+@keyframes osso-pulso {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .osso {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+.esqueleto-bloco {
+  animation: aparecer 0.2s ease;
+}
+.esqueleto-linhas {
+  display: grid;
+  gap: 9px;
+  padding: 6px 0;
+}
+.esqueleto-cartoes {
+  display: grid;
+  gap: 12px;
+}
+.esqueleto-cartao {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+.esqueleto-cartao-texto {
+  flex: 1;
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.esqueleto-cartao-fim {
+  margin-left: auto;
+}
+.esqueleto-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.esqueleto-kpi {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+.esqueleto-tabela {
+  display: grid;
+  gap: 2px;
+}
+.esqueleto-tabela-linha {
+  display: grid;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--borda);
+}
+.esqueleto-quadro {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, 1fr);
+  gap: 14px;
+  overflow: hidden;
+}
+.esqueleto-coluna {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+}
+.esqueleto-card-quadro {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--raio-sm);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+}
+.esqueleto-pagina {
+  display: grid;
+  gap: 18px;
+  padding: 4px 0 24px;
+}
+.esqueleto-chips {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .esqueleto-cartao-fim {
+    display: none;
+  }
+  .esqueleto-quadro {
+    grid-auto-columns: 82%;
+  }
+}
+
+.carregando-com-texto,
+.carregando-compra-esqueleto {
+  display: grid;
+  gap: 12px;
+}

@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, ShieldCheck, X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { EsqueletoCartoes, EsqueletoKpis, EsqueletoLinhas, EsqueletoPagina, EsqueletoQuadro, EsqueletoTabela } from "./Esqueleto";
 import {
   type ReactNode,
   type SelectHTMLAttributes,
@@ -144,24 +145,31 @@ export function Vazio({ icone, titulo, children }: { icone: ReactNode; titulo: s
   );
 }
 
-export function Carregando() {
-  // Só aparece se a página demorar: carregamentos rápidos não piscam o "carregando" na tela.
+/**
+ * Carregando: esqueleto (blocos que pulsam) no formato do que vai aparecer — página, quadro, cartões, tabela ou
+ * linhas. Só aparece depois de um instante (carregamento rápido não pisca) e o conteúdo entra no mesmo lugar.
+ */
+export function Carregando({ tipo = "pagina", linhas }: { tipo?: "pagina" | "quadro" | "cartoes" | "tabela" | "linhas" | "kpis"; linhas?: number } = {}) {
   const [mostrar, setMostrar] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setMostrar(true), 450);
+    const t = setTimeout(() => setMostrar(true), 120);
     return () => clearTimeout(t);
   }, []);
   if (!mostrar) return <div className="carregando bloco espera" aria-busy="true" />;
-  return (
-    <div className="carregando bloco" role="status" aria-label="Carregando">
-      <div className="anel" />
-      <div className="esqueleto" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-    </div>
-  );
+  switch (tipo) {
+    case "quadro":
+      return <EsqueletoQuadro />;
+    case "cartoes":
+      return <EsqueletoCartoes quantos={linhas ?? 3} />;
+    case "tabela":
+      return <EsqueletoTabela linhas={linhas ?? 5} />;
+    case "linhas":
+      return <EsqueletoLinhas linhas={linhas ?? 3} />;
+    case "kpis":
+      return <EsqueletoKpis />;
+    default:
+      return <EsqueletoPagina />;
+  }
 }
 
 // ---------------- Selo de assinatura digital ----------------

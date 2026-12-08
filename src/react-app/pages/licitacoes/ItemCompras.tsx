@@ -26,6 +26,7 @@ import { api, mensagemDeErro } from "../../api";
 import { nomeParaCompras } from "../../documentos/zip";
 import { licitacaoDaCompra } from "./sugestoesQuadro";
 import { avisar, Modal } from "../../components/Ui";
+import { EsqueletoCartoes, EsqueletoLinhas } from "../../components/Esqueleto";
 import { type Conteudo, montarConteudo, Visor } from "../../components/PreviaArquivo";
 import { formatarMoeda } from "../../formato";
 import { type PedidoFornecedor, ponte } from "../../robo/ponte";
@@ -145,12 +146,12 @@ function useCarga<T>(ativo: boolean, carregar: () => Promise<T>, chave: string) 
   return { ...estado, recarregar: useCallback(() => setVez((v) => v + 1), []) };
 }
 
-function Estado({ carregando, erro, recarregar, children }: { carregando: boolean; erro: string; recarregar: () => void; children: ReactNode }) {
+function Estado({ carregando, erro, recarregar, children, forma = "linhas" }: { carregando: boolean; erro: string; recarregar: () => void; children: ReactNode; forma?: "linhas" | "cartoes" }) {
   if (carregando)
-    return (
-      <p className="texto-suave carregando-marcas">
-        <Loader2 className="girando" size={16} /> Consultando o Compras.gov.br…
-      </p>
+    return forma === "cartoes" ? (
+      <EsqueletoCartoes quantos={3} comAvatar={false} rotulo="Consultando o Compras.gov.br" />
+    ) : (
+      <EsqueletoLinhas linhas={4} rotulo="Consultando o Compras.gov.br" />
     );
   if (erro)
     return (
@@ -523,7 +524,7 @@ export function ItemCompras({
       )}
 
       {aba === "todos" && (
-        <Estado carregando={dados.carregando} erro={dados.erro} recarregar={dados.recarregar}>
+        <Estado carregando={dados.carregando} erro={dados.erro} recarregar={dados.recarregar} forma="cartoes">
           <TodasPropostas
             compra={compra}
             item={item}
@@ -994,9 +995,7 @@ function ArquivosDaLicitacao({
         </button>
       </div>
       {estado.carregando ? (
-        <p className="texto-fraco pequeno">
-          <Loader2 className="girando" size={14} /> Buscando os arquivos da licitação…
-        </p>
+        <EsqueletoLinhas linhas={4} rotulo="Buscando os arquivos da licitação" />
       ) : estado.erro ? (
         <p className="alerta erro pequeno">{estado.erro}</p>
       ) : !estado.arquivos.length ? (
@@ -1508,7 +1507,7 @@ function Lances({ compra, item, cnpj, nomes }: { compra: CompraAcomp; item: Item
         <h4>
           <Gavel size={15} /> Melhor lance de cada participante
         </h4>
-        <Estado carregando={melhores.carregando} erro={melhores.erro} recarregar={melhores.recarregar}>
+        <Estado carregando={melhores.carregando} erro={melhores.erro} recarregar={melhores.recarregar} forma="cartoes">
           {ranking.length === 0 ? (
             <p className="texto-fraco pequeno">O Compras.gov.br não mostra lances neste item (pode não ter tido disputa, ou ela ainda não começou).</p>
           ) : (
@@ -1537,7 +1536,7 @@ function Lances({ compra, item, cnpj, nomes }: { compra: CompraAcomp; item: Item
         <h4>
           <Gavel size={15} /> Todos os lances {lista.length ? `(${lista.length}${meus ? ` · ${meus} seus` : ""})` : ""}
         </h4>
-        <Estado carregando={todos.carregando} erro={todos.erro} recarregar={todos.recarregar}>
+        <Estado carregando={todos.carregando} erro={todos.erro} recarregar={todos.recarregar} forma="cartoes">
           {lista.length === 0 ? (
             <p className="texto-fraco pequeno">Nenhum lance registrado neste item.</p>
           ) : (

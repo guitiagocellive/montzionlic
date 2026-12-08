@@ -114,7 +114,7 @@ export function Fornecedores({ usuario }: { usuario: Usuario }) {
       )}
 
       {fornecedores === null ? (
-        <Carregando />
+        <Carregando tipo="tabela" />
       ) : filtrados.length === 0 ? (
         <section className="cartao">
           <Vazio icone={<Truck />} titulo={fornecedores.length ? "Nenhum fornecedor encontrado" : "Nenhum fornecedor cadastrado"}>

@@ -1,4 +1,5 @@
 import { History, MessageSquare, Send, Trash2, X } from "lucide-react";
+import { EsqueletoCartoes } from "./Esqueleto";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Atividade as Registro, Usuario } from "../../shared/tipos";
@@ -152,7 +153,7 @@ export function PainelAtividade({ alvo, usuario, aberto, aoFechar, aoContar }: P
 
         <div className="gaveta-lista">
           {lista === null ? (
-            <p className="texto-fraco pequeno">Carregando…</p>
+            <EsqueletoCartoes quantos={4} rotulo="Carregando a atividade" />
           ) : visiveis.length === 0 ? (
             <p className="texto-fraco pequeno centralizado" style={{ padding: "30px 0" }}>
               {filtro === "comentarios" ? "Nenhum comentário ainda." : "Nada por aqui ainda."}

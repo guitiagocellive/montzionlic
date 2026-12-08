@@ -52,7 +52,7 @@ export function Alertas({ usuario }: { usuario: Usuario }) {
       </div>
 
       {alertas === null ? (
-        <Carregando />
+        <Carregando tipo="cartoes" />
       ) : alertas.length === 0 ? (
         <section className="cartao">
           <Vazio icone={<BellRing />} titulo="Nenhum alerta agora">

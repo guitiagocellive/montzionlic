@@ -363,7 +363,7 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
       </div>
 
       {licitacoes === null ? (
-        <Carregando />
+        <Carregando tipo="quadro" />
       ) : (
         <div className="entrar" style={{ ["--i" as string]: 2 }}>
           <Kanban

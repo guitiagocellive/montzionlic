@@ -116,7 +116,7 @@ export function Atas({ usuario }: { usuario: Usuario }) {
       </div>
 
       {atas === null ? (
-        <Carregando />
+        <Carregando tipo="cartoes" />
       ) : filtradas.length === 0 ? (
         <section className="cartao">
           <Vazio icone={<FileSignature />} titulo={atas.length ? "Nenhuma ata encontrada" : "Nenhuma ata cadastrada"} />

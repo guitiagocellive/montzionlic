@@ -28,6 +28,12 @@ Não existe cadastro público: só um administrador adiciona pessoas.
   Pós-ganho). No celular, vira uma cápsula fixa embaixo.
 - **Topo:** tema claro/escuro, sino de notificações, configurações (engrenagem) e menu da conta.
 
+**Carregando:** enquanto busca dados (do servidor, do Compras.gov.br pelo aplicativo ou do PNCP), cada tela mostra
+um esqueleto — blocos cinza que pulsam no formato do que vai aparecer (`src/react-app/components/Esqueleto.tsx`;
+`<Carregando tipo="pagina|quadro|cartoes|tabela|linhas|kpis" />`). Nada de "nenhum resultado" antes da hora:
+Disputas, Acompanhamento, busca do PNCP e Visão geral só mostram o vazio depois que a leitura terminou. Respeita a
+preferência "reduzir movimento" do sistema.
+
 ## Configurações (engrenagem)
 
 - **Meu perfil:** foto, nome, cargo e cor no time.

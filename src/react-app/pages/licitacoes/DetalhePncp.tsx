@@ -1,4 +1,5 @@
 import { BotaoCadastrarCompra } from "./CadastroProposta";
+import { EsqueletoCartoes } from "../../components/Esqueleto";
 import {
   CalendarClock,
   ChevronDown,
@@ -83,9 +84,10 @@ function Falha({ erro, tentar }: { erro: string; tentar: () => void }) {
 
 function Carregando({ texto }: { texto: string }) {
   return (
-    <p className="texto-fraco carregando-linha">
-      <Loader2 className="girando" /> {texto}
-    </p>
+    <div className="carregando-com-texto">
+      <p className="texto-fraco pequeno">{texto}</p>
+      <EsqueletoCartoes quantos={3} comAvatar={false} rotulo={texto} />
+    </div>
   );
 }
 

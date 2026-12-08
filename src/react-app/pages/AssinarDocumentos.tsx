@@ -162,7 +162,7 @@ export function AssinarDocumentos({ usuario }: { usuario: Usuario }) {
     [nasLicitacoes, termo],
   );
 
-  if (avulsos === null) return <Carregando />;
+  if (avulsos === null) return <Carregando tipo="cartoes" />;
 
   return (
     <>

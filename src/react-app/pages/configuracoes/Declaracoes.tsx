@@ -52,7 +52,7 @@ export function DeclaracoesConfig() {
     }
   }
 
-  if (!lista) return <Carregando />;
+  if (!lista) return <Carregando tipo="cartoes" />;
   const condicoes = lista.filter((d) => d.tipo === "condicao");
   const declaracoes = lista.filter((d) => d.tipo === "declaracao");
 

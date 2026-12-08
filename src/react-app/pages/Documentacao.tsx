@@ -167,7 +167,7 @@ export function Documentacao({ usuario }: { usuario: Usuario }) {
       </div>
 
       {docs === null ? (
-        <Carregando />
+        <Carregando tipo="cartoes" />
       ) : filtrados.length === 0 ? (
         <section className="cartao">
           <Vazio icone={<FolderLock />} titulo={docs.length ? "Nenhum documento encontrado" : "Nenhum documento cadastrado"}>

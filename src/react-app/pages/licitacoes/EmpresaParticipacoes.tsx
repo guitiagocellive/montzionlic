@@ -1,4 +1,5 @@
 import { CircleCheck, CircleHelp, ExternalLink, Gavel, Info, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { EsqueletoKpis, EsqueletoTabela } from "../../components/Esqueleto";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatarData, formatarMoeda, formatarNumero } from "../../formato";
 
@@ -130,9 +131,10 @@ export function Participacoes({ cnpj, Pizza }: { cnpj: string; Pizza: (p: { part
 
   if (!estado)
     return (
-      <p className="texto-suave carregando-linha">
-        <Loader2 className="girando" size={16} /> Lendo a base de participações…
-      </p>
+      <div className="carregando-com-texto">
+        <EsqueletoKpis />
+        <EsqueletoTabela linhas={4} />
+      </div>
     );
   if (estado.erro) return <p className="alerta erro">{estado.erro}</p>;
   const { totais: t, motivos, recentes, base } = estado.dados!;

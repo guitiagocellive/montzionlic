@@ -1,4 +1,5 @@
 import { CalendarClock, ChevronDown, Layers, Loader2, MapPin, Save, Trash2, Undo2 } from "lucide-react";
+import { EsqueletoCartoes } from "../../components/Esqueleto";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lerAnexos } from "../../../shared/acompanhamento";
 import { mensagemDeErro } from "../../api";
@@ -75,10 +76,7 @@ export function PropostaCadastrada({ chave, nome, cnpj: cnpjDado }: { chave: str
 
   if (estado.carregando && !dados)
     return (
-      <div className="carregando-compra">
-        <Loader2 className="girando" size={18} />
-        <span>Abrindo a proposta no Compras.gov.br…</span>
-      </div>
+      <EsqueletoCartoes quantos={3} comAvatar={false} rotulo="Abrindo a proposta no Compras.gov.br" />
     );
   if (estado.erro && !dados) return <ErroCompras erro={estado.erro} aoTentar={recarregar} />;
   if (!dados) return null;

@@ -1,4 +1,5 @@
 import { ErroCompras } from "../../robo/ErroCompras";
+import { EsqueletoCartoes } from "../../components/Esqueleto";
 import {
   Building2,
   CalendarClock,
@@ -158,10 +159,7 @@ export function NovaProposta({
       </form>
       {busca.erro && <ErroCompras erro={busca.erro} aoTentar={procurar} />}
       {busca.carregando && (
-        <p className="texto-suave carregando-marcas">
-          <Loader2 className="girando" size={16} /> Procurando no PNCP e no
-          Compras.gov.br…
-        </p>
+        <EsqueletoCartoes quantos={3} comAvatar={false} rotulo="Procurando no PNCP e no Compras.gov.br" />
       )}
       {busca.achadas && (
         <div className="resultado-busca-compra">
@@ -293,10 +291,7 @@ export function CadastroProposta({
       <style>{".modal.largo:has(.cadastro-proposta){max-width:1100px}"}</style>
       <div className="cadastro-proposta">
         {estado.carregando && !dados ? (
-          <p className="texto-suave carregando-marcas">
-            <Loader2 className="girando" size={16} /> Abrindo a compra no
-            Compras.gov.br…
-          </p>
+          <EsqueletoCartoes quantos={4} comAvatar={false} rotulo="Abrindo a compra no Compras.gov.br" />
         ) : estado.erro ? (
           <ErroCompras erro={estado.erro} aoTentar={recarregar} />
         ) : dados ? (

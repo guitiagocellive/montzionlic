@@ -37,7 +37,7 @@ export function EmpresasConfig() {
     }
   }
 
-  if (!empresas) return <Carregando />;
+  if (!empresas) return <Carregando tipo="cartoes" />;
   return (
     <section className="cartao">
       <div className="cartao-titulo">
