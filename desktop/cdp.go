@@ -35,6 +35,14 @@ type clienteCDP struct {
 	pendente map[int64]chan mensagemCDP
 	Eventos  chan mensagemCDP
 	Fechado  chan struct{}
+	motivo   error // por que a ligação fechou (para o registro)
+}
+
+// Motivo: por que a ligação com o navegador fechou (depois de Fechado).
+func (c *clienteCDP) Motivo() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.motivo
 }
 
 // Endereço do DevTools do navegador aberto com --remote-debugging-port.
@@ -107,6 +115,7 @@ func (c *clienteCDP) ler() {
 		dados, err := c.ws.Receber()
 		if err != nil {
 			c.mu.Lock()
+			c.motivo = err
 			for id, ch := range c.pendente {
 				close(ch)
 				delete(c.pendente, id)

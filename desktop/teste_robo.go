@@ -111,7 +111,7 @@ func (m *motor) TestarRobo() any {
 	if compraTeste != "" {
 		caminho = "/comprasnet-disputa/v1/compras/" + url.PathEscape(compraTeste) + "/itens/em-disputa"
 	}
-	base := strings.TrimRight(m.p.cfg.Compras, "/")
+	base := strings.TrimRight(m.pt().cfg.Compras, "/")
 	// 1) Conexão nova (como depois de ficar parado): DNS, TCP, TLS e resposta.
 	{
 		var tcp, tlsMs int64 = -1, -1

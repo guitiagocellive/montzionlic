@@ -101,22 +101,20 @@ func pegarCaptchaPronto() string {
 	return ""
 }
 
-// cicloCaptchaPronto mantém 2 captchas prontos enquanto alguma disputa com robô está perto do fim.
+// cicloCaptchaPronto mantém captchas prontos enquanto alguma disputa com robô está perto do fim. Cada leitura da
+// classificação gasta um captcha e eles saem um por vez (0,2 a 0,8 s cada). Com vários itens na reta final (disputa
+// de 08/12: 4 itens, cada um relendo a cada 0,4–0,7 s), 2 ou 3 prontos acabavam em 1 s e cada leitura passava a
+// esperar 0,7 a 1,6 s na fila. Agora: estoque proporcional aos itens perto do fim (até 6), enchido antes da reta
+// final (o captcha vale 90 s) e, faltando na reta final, gerado sem pausa entre um e outro.
 func (m *motor) cicloCaptchaPronto() {
 	for {
-		// Na reta final a classificação é relida a cada ~0,7 s (um captcha cada): confere a cada 200 ms e deixa 3
-		// prontos; fora dela, 2 prontos e confere a cada 700 ms.
 		m.mu.Lock()
 		final := m.algumaRetaFinal(time.Now())
+		perto := m.itensPertoDoFim(time.Now())
 		m.mu.Unlock()
-		quantos := 2
-		if final {
-			quantos = 3
-			time.Sleep(200 * time.Millisecond)
-		} else {
-			time.Sleep(700 * time.Millisecond)
-		}
+		quantos := estoqueCaptchas(perto, final)
 		if !m.precisaCaptchaPronto() {
+			time.Sleep(700 * time.Millisecond)
 			continue
 		}
 		captchaPoolMu.Lock()
@@ -130,14 +128,37 @@ func (m *motor) cicloCaptchaPronto() {
 		falta := len(captchaPool) < quantos
 		captchaPoolMu.Unlock()
 		if !falta {
+			if final {
+				time.Sleep(100 * time.Millisecond)
+			} else {
+				time.Sleep(500 * time.Millisecond)
+			}
 			continue
 		}
 		if codigo, err := m.gerarCaptcha(); err == nil && codigo != "" {
 			captchaPoolMu.Lock()
 			captchaPool = append(captchaPool, captchaGuardado{codigo, time.Now()})
 			captchaPoolMu.Unlock()
+		} else {
+			time.Sleep(300 * time.Millisecond) // falhou: não martela a página
+		}
+		if !final {
+			time.Sleep(150 * time.Millisecond)
 		}
 	}
+}
+
+// estoqueCaptchas: quantos captchas deixar prontos. 2 sem nada perto do fim; com itens perto do fim, 1 + 1 por item
+// (mínimo 3 na reta final), até 6.
+func estoqueCaptchas(itensPerto int, retaFinal bool) int {
+	n := 2
+	if itensPerto > 0 {
+		n = itensPerto + 1
+	}
+	if retaFinal && n < 3 {
+		n = 3
+	}
+	return min(n, 6)
 }
 
 // captchasProntos: quantos captchas prontos (ainda válidos) há agora.
@@ -169,12 +190,12 @@ func (m *motor) gerarCaptcha() (string, error) {
 	esperou := time.Since(pediu)
 	var ultimo error
 	for tentativa := 0; tentativa < 3; tentativa++ {
-		s := m.p.sessaoLogada(tentativa > 0)
+		s := m.pt().sessaoLogada(tentativa > 0)
 		if s == nil {
 			return "", fmt.Errorf("entre no Compras.gov.br para ver isso")
 		}
 		inicioSala := time.Now()
-		if err := m.p.garantirSala(s); err != nil {
+		if err := m.pt().garantirSala(s); err != nil {
 			ultimo = err
 			marcarRobo("captcha: tentativa %d — sala de disputa não abriu em %d ms: %v", tentativa+1, time.Since(inicioSala).Milliseconds(), err)
 			continue
@@ -184,7 +205,7 @@ func (m *motor) gerarCaptcha() (string, error) {
 		// O captcha normal sai em 0,2 a 1,5 s. Logo depois do login o 1º execute costuma ficar preso: a 1ª
 		// tentativa desiste em 2,5 s, a 2ª em 5 s; a última espera mais (a página pode pedir um desafio visível).
 		limite := []time.Duration{2500 * time.Millisecond, 5 * time.Second, 30 * time.Second}[tentativa]
-		codigo, err := m.p.avaliar(s.sessao, scriptCaptcha(limite), limite+8*time.Second)
+		codigo, err := m.pt().avaliar(s.sessao, scriptCaptcha(limite), limite+8*time.Second)
 		if err == nil && codigo != "" && !strings.HasPrefix(codigo, "__") {
 			// Tempos do captcha (para achar demora): fila, sala de disputa aberta e o captcha em si.
 			// Na linha do tempo só os captchas demorados ou que precisaram de nova tentativa (os normais, de 0,2 s,
@@ -252,7 +273,7 @@ func (m *motor) requisicaoUma(metodo, caminho, query string, captcha string, cor
 	if token == "" {
 		return respostaDireta{}, fmt.Errorf("sem sessão no Compras.gov.br")
 	}
-	endereco := strings.TrimRight(m.p.cfg.Compras, "/") + caminhoAPI(caminho)
+	endereco := strings.TrimRight(m.pt().cfg.Compras, "/") + caminhoAPI(caminho)
 	q := query
 	if captcha != "" {
 		if q != "" {
@@ -357,7 +378,7 @@ func (m *motor) consultarDiretoOpc(metodo, caminho, query string, captcha bool, 
 	}
 	if r.Status == 401 {
 		// Token vencido: o aplicativo renova pela página e tenta uma vez (com captcha novo se precisar).
-		if s := m.p.sessaoLogada(true); s != nil {
+		if s := m.pt().sessaoLogada(true); s != nil {
 			m.renovarToken(s)
 			if codigo != "" {
 				if c, errC := m.captcha(); errC == nil {
@@ -392,7 +413,7 @@ func corpoMultipart(a *arquivoEnvio) ([]byte, string, error) {
 
 // baixarArquivo busca o arquivo apontado pelo Compras.gov.br (armazenamento do governo).
 func (m *motor) baixarArquivo(endereco, nome string) (mapa, error) {
-	base := strings.TrimRight(m.p.cfg.Compras, "/")
+	base := strings.TrimRight(m.pt().cfg.Compras, "/")
 	tentativas := []string{}
 	if u, err := url.Parse(endereco); err == nil {
 		if u.Host == "" {

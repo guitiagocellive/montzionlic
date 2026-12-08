@@ -260,7 +260,7 @@ const scriptPedidoCompras = `(async (e) => {
 
 // PedidoCompras faz uma consulta ou ação permitida na janela do Compras.gov.br e devolve a resposta.
 func (m *motor) PedidoCompras(p pedidoCompras) any {
-	if err := validarPedido(&p, m.p.cfg.Compras); err != nil {
+	if err := validarPedido(&p, m.pt().cfg.Compras); err != nil {
 		return mapa{"erro": err.Error()}
 	}
 	marcarUso()
@@ -286,17 +286,17 @@ func (m *motor) PedidoCompras(p pedidoCompras) any {
 	} else {
 		registrarLog("compras: direto falhou (%v); usando a página", err)
 	}
-	s := m.p.sessaoLogada(false)
+	s := m.pt().sessaoLogada(false)
 	if s == nil {
 		return mapa{"erro": "Entre no Compras.gov.br para ver isso."}
 	}
 	if p.Captcha {
-		if err := m.p.garantirSala(s); err != nil {
+		if err := m.pt().garantirSala(s); err != nil {
 			return mapa{"erro": err.Error()}
 		}
 	}
 	entrada, _ := json.Marshal(p)
-	saida, err := m.p.avaliar(s.sessao, scriptPedidoCompras+"("+string(entrada)+")", 2*time.Minute)
+	saida, err := m.pt().avaliar(s.sessao, scriptPedidoCompras+"("+string(entrada)+")", 2*time.Minute)
 	if err != nil {
 		return mapa{"erro": "O Compras.gov.br não respondeu: " + err.Error()}
 	}

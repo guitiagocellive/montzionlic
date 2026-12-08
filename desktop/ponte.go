@@ -85,6 +85,7 @@ type ponte struct {
 	scriptCompras string
 	motor         *motor
 	recargasLogin []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
+	criadaEm      time.Time   // a ponte religada leva alguns segundos para reencontrar as janelas
 }
 
 var (
@@ -92,9 +93,25 @@ var (
 	chaveValida = regexp.MustCompile(`^[\w.-]{1,80}$`)
 )
 
+// O motor do robô é um só por aplicativo: a ponte religada (a ligação com o navegador caiu e voltou) continua com
+// ele, com a sessão, a lista de disputas, os lances e a configuração de antes.
+var (
+	motorDoAppMu sync.Mutex
+	motorDoApp   *motor
+)
+
 func novaPonte(cfg configPonte, cdp *clienteCDP) *ponte {
-	p := &ponte{cfg: cfg, cdp: cdp, alvos: map[string]*sessaoAlvo{}, ligando: map[string]bool{}, pedidos: map[string]bool{}, novaLista: make(chan struct{}, 1), tentouSala: map[string]time.Time{}, tentativas: map[string]int{}, menuVisto: map[string]bool{}, voltouDoAviso: map[string]time.Time{}, urlTentada: map[string]string{}}
+	p := &ponte{cfg: cfg, cdp: cdp, alvos: map[string]*sessaoAlvo{}, ligando: map[string]bool{}, pedidos: map[string]bool{}, novaLista: make(chan struct{}, 1), tentouSala: map[string]time.Time{}, tentativas: map[string]int{}, menuVisto: map[string]bool{}, voltouDoAviso: map[string]time.Time{}, urlTentada: map[string]string{}, criadaEm: time.Now()}
+	motorDoAppMu.Lock()
+	defer motorDoAppMu.Unlock()
+	if motorDoApp != nil && motorDoApp.pt().cfg.Compras == cfg.Compras {
+		motorDoApp.pAtual.Store(p)
+		p.motor = motorDoApp
+		registrarLog("ponte religada: o robô continua com a mesma sessão e as mesmas disputas")
+		return p
+	}
 	p.motor = novoMotor(p)
+	motorDoApp = p.motor
 	return p
 }
 
@@ -146,6 +163,9 @@ func (p *ponte) Rodar() error {
 	for {
 		select {
 		case <-p.cdp.Fechado:
+			if motivo := p.cdp.Motivo(); motivo != nil {
+				return fmt.Errorf("a ligação com o navegador fechou (%v)", motivo)
+			}
 			return nil
 		case m := <-p.cdp.Eventos:
 			p.tratarEvento(m)

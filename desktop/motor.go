@@ -99,8 +99,12 @@ type mensagemItem struct {
 }
 
 type motor struct {
-	p  *ponte
-	mu sync.Mutex
+	// A ponte (ligação com o navegador) de agora. Se a ligação cair e voltar, o mesmo motor segue com a ponte nova
+	// (sessão, lista de disputas, lances e classificação continuam): antes cada religação criava outro motor e o
+	// antigo seguia rodando com a configuração velha.
+	pAtual  atomic.Pointer[ponte]
+	iniciou sync.Once
+	mu      sync.Mutex
 
 	compras map[string]*compraMotor
 	// Modo de disputa de cada compra mandado pela página (dados abertos do Compras.gov.br): "aberto-fechado"...
@@ -153,6 +157,12 @@ type motor struct {
 	// só o novo melhor lance, sem dizer de quem é: um melhor lance igual a um destes é NOSSO (o Compras não aceita
 	// dois lances de mesmo valor). Sem isso, com a resposta do Compras atrasada, o robô cobria o próprio lance.
 	meusValores map[string][]valorEnviado
+	// Último lance nosso aceito pelo Compras.gov.br em cada item. Por alguns segundos ele vale mais que o "nosso lance"
+	// que chega nas leituras: a resposta do próprio lance ou um aviso atrasado podem trazer o valor de antes, e o robô
+	// mandava o mesmo valor de novo (recusado: "deve ser melhor que seu último lance").
+	renovouEm          time.Time // última renovação do token feita pelo aplicativo
+	classifEmAndamento int       // leituras da classificação em andamento (todos os itens)
+	aceitos            map[string]valorEnviado
 	// Ganhar tempo: liberado quando o cronômetro passa dos 10 s finais; gasto ao dar o lance (um por rodada).
 	tempoArmado map[string]bool
 	passosGT    map[string]int // lances de ganhar tempo recusados seguidos (desce um intervalo a mais)
@@ -165,20 +175,27 @@ type valorEnviado struct {
 
 func novoMotor(p *ponte) *motor {
 	m := &motor{
-		p: p, compras: map[string]*compraMotor{}, config: map[string]configItem{}, mensagens: map[string]mensagemItem{},
+		compras: map[string]*compraMotor{}, config: map[string]configItem{}, mensagens: map[string]mensagemItem{},
 		enviando: map[string]time.Time{}, fechadaOK: map[string]bool{}, inscricoes: map[string]string{}, ranking: map[string]*classificacaoItem{}, ultimos: map[string]registroLance{}, recentes: map[string][]registroLance{}, fimVisto: map[string]bool{}, passoConc: map[string]bool{},
-		enviandoDesde: map[string]time.Time{}, enviandoValor: map[string]float64{}, recusas: map[string]int{}, meusValores: map[string][]valorEnviado{}, tempoArmado: map[string]bool{}, passosGT: map[string]int{},
+		enviandoDesde: map[string]time.Time{}, enviandoValor: map[string]float64{}, recusas: map[string]int{}, meusValores: map[string][]valorEnviado{}, aceitos: map[string]valorEnviado{}, tempoArmado: map[string]bool{}, passosGT: map[string]int{},
 		fase: "sem-login", versaoSistema: "6.4.4", plataforma: "WEB",
 		// HTTP/2 (quando o Compras.gov.br aceita): o lance vai pela conexão já aberta, mesmo com outras leituras em
 		// andamento, sem esperar um aperto de mão TLS novo (100–300 ms a mais justamente nos segundos finais).
 		httpc: &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 8, IdleConnTimeout: 5 * time.Minute}},
 	}
+	m.pAtual.Store(p)
 	m.carregarConfig()
 	m.carregarCacheAcomp()
 	return m
 }
 
-func (m *motor) Rodar() {
+// pt: a ponte de agora.
+func (m *motor) pt() *ponte { return m.pAtual.Load() }
+
+// Rodar liga os ciclos do motor (uma vez só por motor, mesmo com a ponte religada).
+func (m *motor) Rodar() { m.iniciou.Do(m.rodar) }
+
+func (m *motor) rodar() {
 	go m.cicloSessao()
 	go m.cicloTempoReal()
 	go m.cicloLeitura()
@@ -310,10 +327,16 @@ func (m *motor) cicloSessao() {
 }
 
 func (m *motor) verSessao() {
-	a := m.p.sessaoLogada(true)
+	a := m.pt().sessaoLogada(true)
 	if a == nil {
 		m.mu.Lock()
 		tinha := m.token != ""
+		// Ponte religada há pouco: as janelas ainda estão sendo reencontradas. A sessão continua valendo (o lance vai
+		// direto ao Compras.gov.br); só é dada como perdida se a janela não aparecer em 20 s.
+		if tinha && time.Since(m.pt().criadaEm) < 20*time.Second {
+			m.mu.Unlock()
+			return
+		}
 		m.token, m.refresh = "", ""
 		m.mu.Unlock()
 		if tinha {
@@ -322,7 +345,7 @@ func (m *motor) verSessao() {
 		m.verLogin()
 		return
 	}
-	saida, err := m.p.avaliar(a.sessao, `JSON.stringify({a: sessionStorage.getItem("accessToken") || "", r: sessionStorage.getItem("refreshToken") || "", ua: navigator.userAgent})`, 3*time.Second)
+	saida, err := m.pt().avaliar(a.sessao, `JSON.stringify({a: sessionStorage.getItem("accessToken") || "", r: sessionStorage.getItem("refreshToken") || "", ua: navigator.userAgent})`, 3*time.Second)
 	if err != nil {
 		return
 	}
@@ -349,9 +372,15 @@ func (m *motor) verSessao() {
 	if mudouToken && !novoLogin {
 		registrarLog("robô: token renovado pela sala de disputa")
 	}
-	// Token vencido e a sala não renovou (janela escondida pode ficar lenta): renova aqui.
-	if !exp.IsZero() && time.Now().After(exp.Add(5*time.Second)) && v.R != "" {
-		m.renovarToken(a)
+	// Renova antes de vencer. A sessão do Compras.gov.br dura uns 10 min e, esperando vencer, a renovação caía às vezes
+	// bem nos segundos finais (o lance voltava 401). Faltando 90 s, o aplicativo renova (se a sala ainda não renovou).
+	if !exp.IsZero() && time.Until(exp) < 90*time.Second && v.R != "" {
+		m.mu.Lock()
+		recente := time.Since(m.renovouEm) < 30*time.Second
+		m.mu.Unlock()
+		if !recente {
+			m.renovarToken(a)
+		}
 	}
 	if precisaLista {
 		m.definirFase("buscando", "Buscando suas disputas no Compras.gov.br…")
@@ -363,14 +392,14 @@ func (m *motor) verSessao() {
 // esconde a janela e entra sozinho na sala (como no Siga Pregão).
 func (m *motor) verLogin() {
 	portalLogado := false
-	for _, a := range m.p.janelasCompras("portal") {
+	for _, a := range m.pt().janelasCompras("portal") {
 		if !paginaDeLoginOuRetorno.MatchString(a.url) {
 			portalLogado = true
 		}
 	}
-	janelas := len(m.p.janelasCompras("compras", "portal", "login")) > 0
+	janelas := len(m.pt().janelasCompras("compras", "portal", "login")) > 0
 	m.mu.Lock()
-	esconder := portalLogado && !m.escondeuPortal && m.p.esconderCompras != nil
+	esconder := portalLogado && !m.escondeuPortal && m.pt().esconderCompras != nil
 	if portalLogado {
 		m.escondeuPortal = true
 		if m.entrandoDesde.IsZero() {
@@ -389,20 +418,20 @@ func (m *motor) verLogin() {
 	switch {
 	case portalLogado:
 		if esconder {
-			m.p.esconderCompras()
+			m.pt().esconderCompras()
 			registrarLog("robô: login no gov.br feito; janela escondida, entrando na sala de disputa")
 		}
-		m.p.abrirSalaPeloPortal()
+		m.pt().abrirSalaPeloPortal()
 		// O portal pediu para escolher a empresa/perfil: mostra a janela na hora (escondida, ninguém escolhe).
-		m.p.mu.Lock()
-		pedeEscolha := m.p.portalPedeEscolha
-		m.p.mu.Unlock()
+		m.pt().mu.Lock()
+		pedeEscolha := m.pt().portalPedeEscolha
+		m.pt().mu.Unlock()
 		if pedeEscolha {
-			if !mostrou && m.p.abrirCompras != nil {
+			if !mostrou && m.pt().abrirCompras != nil {
 				m.mu.Lock()
 				m.mostrouPortal = true
 				m.mu.Unlock()
-				m.p.abrirCompras()
+				m.pt().abrirCompras()
 				registrarLog("robô: o portal pede para escolher a empresa/perfil; janela do Compras.gov.br mostrada")
 			}
 			m.definirFase("entrando", "O Compras.gov.br está pedindo para escolher a empresa (ou perfil). Escolha na janela que abriu: o robô segue sozinho depois.")
@@ -410,11 +439,11 @@ func (m *motor) verLogin() {
 		}
 		// Se a sala não abrir sozinha em 40 s, mostra a janela (uma vez) para a pessoa abrir pelo menu;
 		// o robô continua tentando e segue sozinho assim que a sala tiver sessão.
-		if !mostrou && time.Since(desde) > 40*time.Second && m.p.abrirCompras != nil {
+		if !mostrou && time.Since(desde) > 40*time.Second && m.pt().abrirCompras != nil {
 			m.mu.Lock()
 			m.mostrouPortal = true
 			m.mu.Unlock()
-			m.p.abrirCompras()
+			m.pt().abrirCompras()
 			registrarLog("robô: a sala de disputa não abriu sozinha em 40 s; janela do Compras.gov.br mostrada")
 			mostrou = true
 		}
@@ -430,11 +459,20 @@ func (m *motor) verLogin() {
 	}
 }
 
+var renovandoToken sync.Mutex
+
 func (m *motor) renovarToken(a *sessaoAlvo) {
+	// Uma renovação por vez: vários pedidos recebendo 401 juntos renovavam ao mesmo tempo (com o mesmo refresh token).
+	renovandoToken.Lock()
+	defer renovandoToken.Unlock()
 	m.mu.Lock()
 	refresh := m.refresh
+	jaRenovado := time.Since(m.renovouEm) < 5*time.Second
 	m.mu.Unlock()
-	req, _ := http.NewRequest("PUT", strings.TrimRight(m.p.cfg.Compras, "/")+caminhoAPI("/comprasnet-usuario/v2/sessao/fornecedor/retoken"), nil)
+	if jaRenovado {
+		return // outro pedido acabou de renovar
+	}
+	req, _ := http.NewRequest("PUT", strings.TrimRight(m.pt().cfg.Compras, "/")+caminhoAPI("/comprasnet-usuario/v2/sessao/fornecedor/retoken"), nil)
 	m.cabecalhos(req, refresh)
 	r, err := m.httpc.Do(req)
 	if err != nil {
@@ -450,7 +488,7 @@ func (m *motor) renovarToken(a *sessaoAlvo) {
 		registrarLog("robô: renovação do token recusada (%d)", r.StatusCode)
 		return
 	}
-	_, _ = m.p.avaliar(a.sessao, fmt.Sprintf(`sessionStorage.setItem("accessToken", %s); %s; "ok"`, jsTexto(v.AccessToken),
+	_, _ = m.pt().avaliar(a.sessao, fmt.Sprintf(`sessionStorage.setItem("accessToken", %s); %s; "ok"`, jsTexto(v.AccessToken),
 		map[bool]string{true: fmt.Sprintf(`sessionStorage.setItem("refreshToken", %s)`, jsTexto(v.RefreshToken)), false: "0"}[v.RefreshToken != ""]), 3*time.Second)
 	cnpj, exp := lerJWT(v.AccessToken)
 	m.mu.Lock()
@@ -461,6 +499,7 @@ func (m *motor) renovarToken(a *sessaoAlvo) {
 	if cnpj != "" {
 		m.cnpj = cnpj
 	}
+	m.renovouEm = time.Now()
 	m.mu.Unlock()
 	registrarLog("robô: token renovado pelo aplicativo")
 }
@@ -471,7 +510,7 @@ func (m *motor) cabecalhos(req *http.Request, token string) {
 	m.mu.Lock()
 	ua, versao, plataforma := m.userAgent, m.versaoSistema, m.plataforma
 	m.mu.Unlock()
-	base := strings.TrimRight(m.p.cfg.Compras, "/")
+	base := strings.TrimRight(m.pt().cfg.Compras, "/")
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Content-Type", "application/json")
@@ -493,6 +532,14 @@ func (m *motor) pedir(metodo, caminho string, corpo any) (int, []byte, error) {
 	if token == "" {
 		return 0, nil, fmt.Errorf("sem sessão no Compras.gov.br")
 	}
+	// Lance: na reta final 8 s esperando é tempo perdido. Espera no máximo 3 s (pela mesma conexão já aberta) e, se não
+	// vier resposta, NÃO reenvia pela janela: o Compras.gov.br pode ter recebido o lance, e o reenvio chegava segundos
+	// depois (ou repetido). O robô relê o item e decide de novo (se o lance entrou, aparece na leitura).
+	lance := metodo == "POST" && strings.HasSuffix(caminho, "/lances")
+	cliente := m.httpc
+	if lance && m.httpc != nil {
+		cliente = &http.Client{Transport: m.httpc.Transport, Timeout: 3 * time.Second}
+	}
 	if !usarJanela {
 		var b []byte
 		if corpo != nil {
@@ -503,10 +550,10 @@ func (m *motor) pedir(metodo, caminho string, corpo any) (int, []byte, error) {
 			if b != nil {
 				leitor = bytes.NewReader(b)
 			}
-			req, _ := http.NewRequest(metodo, strings.TrimRight(m.p.cfg.Compras, "/")+caminhoAPI(caminho), leitor)
+			req, _ := http.NewRequest(metodo, strings.TrimRight(m.pt().cfg.Compras, "/")+caminhoAPI(caminho), leitor)
 			m.cabecalhos(req, token)
 			envio := time.Now()
-			r, err := m.httpc.Do(req)
+			r, err := cliente.Do(req)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -536,12 +583,18 @@ func (m *motor) pedir(metodo, caminho string, corpo any) (int, []byte, error) {
 			}
 			err = fmt.Errorf("bloqueado (%d)", status)
 		}
-		registrarLog("robô: pedido direto falhou (%v); usando a janela do Compras.gov.br por 5 min", err)
 		m.mu.Lock()
+		jaNaJanela := time.Now().Before(m.diretoAte)
 		m.diretoAte = time.Now().Add(5 * time.Minute)
 		m.mu.Unlock()
+		if !jaNaJanela { // vários pedidos falham juntos: registra uma vez só
+			registrarLog("robô: pedido direto falhou (%v); usando a janela do Compras.gov.br por 5 min", err)
+		}
+		if lance {
+			return 0, nil, fmt.Errorf("o Compras.gov.br não respondeu ao lance a tempo (%v)", err)
+		}
 	}
-	status, dados, err := m.p.api(metodo, caminho, corpo)
+	status, dados, err := m.pt().api(metodo, caminho, corpo)
 	return status, []byte(dados), err
 }
 
@@ -615,7 +668,7 @@ func (m *motor) atualizarLista() {
 		m.buscandoLista = false
 		m.mu.Unlock()
 	}()
-	a := m.p.sessaoLogada(false)
+	a := m.pt().sessaoLogada(false)
 	if a == nil {
 		return
 	}
@@ -630,7 +683,7 @@ func (m *motor) atualizarLista() {
 	bruto, err := m.buscarListaDireta()
 	if err != nil {
 		registrarLog("robô: lista direta falhou (%v); usando a página", err)
-		bruto, err = m.p.buscarLista(a)
+		bruto, err = m.pt().buscarLista(a)
 	}
 	if err != nil {
 		m.definirFase("erro-lista", err.Error())
@@ -995,6 +1048,18 @@ func (m *motor) reconhecerMeuLance(k string, e *estadoItem, agora time.Time) {
 	}
 }
 
+// usarLanceAceito: nos 10 s depois de um lance nosso aceito, o "nosso lance" do item é no máximo esse valor (lances só
+// descem; uma leitura com valor mais alto é anterior ao lance).
+func usarLanceAceito(e *estadoItem, aceito valorEnviado, agora time.Time) {
+	if aceito.em.IsZero() || agora.Sub(aceito.em) > 10*time.Second {
+		return
+	}
+	if e.Nosso == nil || aceito.valor < *e.Nosso-1e-9 {
+		v := aceito.valor
+		e.Nosso = &v
+	}
+}
+
 // ehMeuValor (com m.mu travado): o valor é de um lance que o robô mandou nos últimos 30 s.
 func (m *motor) ehMeuValor(k string, v *float64) bool {
 	if v == nil {
@@ -1059,6 +1124,38 @@ func retaFinal(e estadoItem, c *configItem) bool {
 		limite = 60
 	}
 	return *e.RestanteSeg <= limite
+}
+
+// itensPertoDoFim (com m.mu travado): itens com o robô ligado que vão precisar da classificação logo (etapa sem
+// cronômetro fixo ou até 60 s do fim, ainda sem ganhar).
+func (m *motor) itensPertoDoFim(agora time.Time) int {
+	n := 0
+	for k, cfg := range m.config {
+		if !cfg.Ligado {
+			continue
+		}
+		compra, numTxt, ok := strings.Cut(k, ":")
+		if !ok {
+			continue
+		}
+		c := m.compras[compra]
+		if c == nil {
+			continue
+		}
+		num, _ := strconv.Atoi(numTxt)
+		it := c.itens[num]
+		if it == nil {
+			continue
+		}
+		e := m.estadoAgora(it, agora)
+		if !fasesDeLance[e.Fase] || e.Fase == "LF" || e.Situacao == "G" {
+			continue
+		}
+		if e.Fase != "LA" || e.RestanteSeg == nil || *e.RestanteSeg <= 60 || cfg.NaoAguardar {
+			n++
+		}
+	}
+	return n
 }
 
 // algumaRetaFinal (com m.mu travado): algum item com o robô ligado está na reta final.
@@ -1128,7 +1225,7 @@ func (m *motor) estadoAgora(it *itemMotor, agora time.Time) estadoItem {
 // ---------- tempo real (STOMP) ----------
 
 func (m *motor) enderecoTempoReal() string {
-	base := strings.TrimRight(m.p.cfg.Compras, "/")
+	base := strings.TrimRight(m.pt().cfg.Compras, "/")
 	base = strings.Replace(strings.Replace(base, "https://", "wss://", 1), "http://", "ws://", 1)
 	return base + "/comprasnet-websocket/socket/websocket"
 }
@@ -1144,7 +1241,7 @@ func (m *motor) cicloTempoReal() {
 			time.Sleep(time.Second)
 			continue
 		}
-		cab := map[string]string{"Origin": strings.TrimRight(m.p.cfg.Compras, "/"), "User-Agent": ua}
+		cab := map[string]string{"Origin": strings.TrimRight(m.pt().cfg.Compras, "/"), "User-Agent": ua}
 		cli, err := conectarStomp(m.enderecoTempoReal(), cab, token)
 		if err != nil {
 			cli, err = conectarStomp(m.enderecoTempoReal(), cab, "Bearer "+token)
@@ -1335,6 +1432,7 @@ func (m *motor) avaliar(k string) {
 		e.Concorrentes = append([]float64{}, r.concorrentes...)
 	}
 	e.PassoNoConcorrente = m.passoConc[k]
+	usarLanceAceito(&e, m.aceitos[k], agora)
 	m.reconhecerMeuLance(k, &e, agora)
 	// 4 casas decimais sozinho quando o edital ou os lances pedem (a caixinha deu lugar ao "Ganhar tempo").
 	if !cfg.QuatroCasas && precisaQuatroCasas(e) {
@@ -1399,8 +1497,17 @@ func (m *motor) avaliar(k string) {
 
 func (m *motor) enviarLance(compra string, numero int, k string, d decisao, fase string, quatro bool, reacao int64) {
 	inicio := time.Now()
-	status, dados, err := m.pedir("POST", fmt.Sprintf("/comprasnet-disputa/v1/compras/%s/itens/%d/lances", url.PathEscape(compra), numero),
-		map[string]any{"valorInformado": d.Valor, "faseItem": fase})
+	caminhoLance := fmt.Sprintf("/comprasnet-disputa/v1/compras/%s/itens/%d/lances", url.PathEscape(compra), numero)
+	corpoLance := map[string]any{"valorInformado": d.Valor, "faseItem": fase}
+	status, dados, err := m.pedir("POST", caminhoLance, corpoLance)
+	if err == nil && status == 401 {
+		// Sessão vencida bem na hora do lance: renova e manda de novo na hora (antes ia como recusado e esperava a
+		// próxima volta).
+		if s := m.pt().sessaoLogada(false); s != nil {
+			m.renovarToken(s)
+			status, dados, err = m.pedir("POST", caminhoLance, corpoLance)
+		}
+	}
 	ok := err == nil && status >= 200 && status < 300
 	msg := ""
 	switch {
@@ -1463,6 +1570,7 @@ func (m *motor) enviarLance(compra string, numero int, k string, d decisao, fase
 				m.mesclar(c, it, agora)
 			}
 		}
+		m.aceitos[k] = valorEnviado{d.Valor, agora}
 		// Já contamos o lance aceito: o próximo só sai se alguém cobrir (sem esperar nada).
 		m.enviando[k] = time.Time{}
 		delete(m.enviandoDesde, k)
@@ -1798,6 +1906,12 @@ func (m *motor) pedirClassificacao(compra string, numero int, k string, interval
 	if r.buscando || time.Since(r.pedidaEm) < intervalo {
 		return
 	}
+	// No máximo 2 leituras da classificação ao mesmo tempo (todos os itens juntos). Mais que isso só formava fila
+	// esperando captcha e cada leitura chegava velha; com o limite, o item volta na próxima avaliação (0,1 s).
+	if m.classifEmAndamento >= 2 {
+		return
+	}
+	m.classifEmAndamento++
 	r.buscando, r.pedidaEm = true, time.Now()
 	go func() {
 		prontos := captchasProntos()
@@ -1822,6 +1936,9 @@ func (m *motor) pedirClassificacao(compra string, numero int, k string, interval
 				marcarRoboT("classif", time.Since(inicio).Milliseconds(), "%s: classificação lida em %d ms (captchas prontos antes: %d, %d concorrente(s)%s)", rotuloItem(k), time.Since(inicio).Milliseconds(), prontos, n, posicao)
 			}
 		}
+		m.mu.Lock()
+		m.classifEmAndamento--
+		m.mu.Unlock()
 		m.avaliar(k)
 	}()
 }

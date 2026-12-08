@@ -13,7 +13,7 @@ import (
 const (
 	endereco = "https://montzion.com.br"
 	nomeApp  = "Montzion"
-	versao   = "3.1.51"
+	versao   = "3.1.52"
 )
 
 // Pasta do Montzion no computador: %LOCALAPPDATA%\Montzion no Windows e ~/Library/Application Support/Montzion no Mac.

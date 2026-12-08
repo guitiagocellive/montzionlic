@@ -216,6 +216,15 @@ Não existe cadastro público: só um administrador adiciona pessoas.
     acima (`vaga-fechada`); se o mínimo não deixa, busca ficar entre os 3 melhores. Marcado, disputa o 1º lugar.
     A página mostra o modo ("Disputa aberta", "Disputa aberta e fechada") e o item de grupo como GRUPO, com os itens
     de dentro dele (quais são pelo Compras, descrição e quantidade pelos dados abertos).
+  - **Robustez na reta final (3.1.52):** o motor do robô é um só por aplicativo (`motorDoApp` em `desktop/ponte.go`):
+    a ponte religada (a ligação com o navegador caiu e voltou) continua com ele — sessão, lista, lances e
+    classificação —, com 20 s de tolerância para reencontrar as janelas; antes cada religação criava outro motor e o
+    antigo seguia rodando. O motivo da queda vai para o registro. Nos 10 s depois de um lance aceito, o "nosso lance" é
+    no máximo o valor aceito (`usarLanceAceito`: leituras atrasadas faziam o robô repetir o lance). O token é renovado
+    faltando 90 s para vencer (uma renovação por vez) e um lance com 401 renova e é reenviado na hora. O lance espera no
+    máximo 3 s e não é reenviado pela janela depois de uma falha de rede. Captchas: estoque de 1 + 1 por item perto do
+    fim (até 6, `estoqueCaptchas`), gerado sem pausa na reta final, e no máximo 2 leituras da classificação ao mesmo
+    tempo (testes em `desktop/melhorias_robo_test.go`).
   - **Endereços com `/api` (3.1.49, `desktop/compras_api.go`):** em 01/12/2026 o Compras.gov.br passou a servir as
     APIs com `/api` depois do serviço (`/comprasnet-fase-externa/api/v1/...`, idem disputa, mensagem, usuário,
     consultas); o endereço antigo responde 404 em HTML. O código continua escrevendo a forma antiga e `caminhoAPI`

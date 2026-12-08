@@ -49,7 +49,8 @@ func TestPedidoAcertaFormaDaAPI(t *testing.T) {
 			_, _ = w.Write([]byte(`{"ok":true,"caminho":"` + r.URL.Path + `"}`))
 		}))
 		apiSemPrefixo.Store(servidorNovo) // começa no formato errado
-		m := &motor{p: &ponte{cfg: configPonte{Compras: srv.URL}}, token: "x", httpc: srv.Client()}
+		m := &motor{token: "x", httpc: srv.Client()}
+		m.pAtual.Store(&ponte{cfg: configPonte{Compras: srv.URL}})
 		status, dados, err := m.pedir("GET", "/comprasnet-disputa/v1/enums", nil)
 		if err != nil || status != 200 || !strings.Contains(string(dados), `"ok":true`) {
 			t.Fatalf("servidor novo=%v: pedir = %d %s %v", servidorNovo, status, dados, err)

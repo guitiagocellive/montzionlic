@@ -350,15 +350,15 @@ func (m *motor) lerAcompanhamento(lista, finalizadas bool, escolhidas []compraAc
 		return nil
 	}
 	registrarLog("acompanhamento: leitura direta: %v; usando a página", err)
-	s := m.p.sessaoLogada(false)
+	s := m.pt().sessaoLogada(false)
 	if s == nil {
 		return fmt.Errorf("entre no Compras.gov.br para acompanhar as participações")
 	}
-	if err := m.p.garantirSala(s); err != nil {
+	if err := m.pt().garantirSala(s); err != nil {
 		return err
 	}
 	entrada, _ := json.Marshal(mapa{"lista": lista, "finalizadas": finalizadas, "detalhar": escolhidas})
-	saida, err := m.p.avaliar(s.sessao, scriptAcompanhamento+"("+string(entrada)+")", 3*time.Minute)
+	saida, err := m.pt().avaliar(s.sessao, scriptAcompanhamento+"("+string(entrada)+")", 3*time.Minute)
 	if err != nil {
 		return fmt.Errorf("não foi possível ler as participações: %v", err)
 	}
@@ -776,7 +776,7 @@ func (m *motor) lerAcomp(caminho, query string, captcha bool) (respostaDireta, e
 	if q != "" {
 		endereco += "?" + q
 	}
-	status, corpo, err2 := m.p.api("GET", endereco, nil)
+	status, corpo, err2 := m.pt().api("GET", endereco, nil)
 	if err2 != nil {
 		return respostaDireta{}, fmt.Errorf("%v; pela janela: %v", err, err2)
 	}
