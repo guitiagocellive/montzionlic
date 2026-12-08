@@ -3,12 +3,15 @@
 // Montzion para Mac: o Montzion.app abre a plataforma numa janela do Chrome (ou Edge) em modo aplicativo, com perfil
 // só do Montzion, e liga o robô de lances por ela (veja app_navegador.go).
 //
-// Aberto de fora da pasta Aplicativos (ex.: direto da pasta Transferências), oferece se copiar para lá; aberto de
-// novo com uma versão já instalada, fecha a versão aberta e entra no lugar dela (atualização).
+// Instalação como a de qualquer aplicativo do Mac: arrastar o Montzion para a pasta Aplicativos. Aberto de fora dela
+// (ex.: direto da pasta Transferências), ele explica isso e abre mesmo assim se a pessoa quiser. Ele não se copia
+// sozinho: as cópias feitas pelo próprio aplicativo (3.1.49–3.1.50) deixavam dois Montzion no Mac e falhavam ao abrir
+// a cópia nova; as sobras dessas versões são apagadas aqui.
 //
 // O Montzion.app só dispara e sai: quem fica rodando é uma cópia dele em segundo plano ("--fundo"). Assim, clicar de
 // novo no ícone abre o Montzion.app outra vez, e ele traz a janela aberta para a frente (um aplicativo do Mac que
-// ficasse aberto sem janela própria não receberia esse clique).
+// ficasse aberto sem janela própria não receberia esse clique). Se o Montzion aberto não mostrar a janela (ficou
+// preso, versão antiga), a nova abertura o encerra e começa do zero; nada fica rodando sem janela.
 package main
 
 import (
@@ -18,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -29,6 +33,12 @@ func main() {
 		rodarFundo(caminhoDoLink(args[1:]))
 		return
 	}
+	// O Montzion.app nunca fica preso (caixa de mensagem esquecida, Mac lento): no máximo 3 minutos.
+	go func() {
+		time.Sleep(3 * time.Minute)
+		registrarLog("abertura demorou demais; saindo")
+		os.Exit(0)
+	}()
 	defer func() {
 		if r := recover(); r != nil {
 			registrarLog("erro inesperado: %v", r)
@@ -37,37 +47,26 @@ func main() {
 		}
 	}()
 	caminho := caminhoDoLink(args)
+	if bundle := pacoteApp(); bundle != "" {
+		apagarSobrasDeInstalacao(bundle)
+		if !continuarForaDeAplicativos(bundle) {
+			return
+		}
+	}
+	// Já aberto: traz a janela para a frente. Se ele não mostrar a janela (preso) ou for outra versão, é fechado.
+	pedido := pedidoFocar
+	if caminho != "" {
+		pedido = pedidoAbrir(caminho)
+	}
+	if resposta, ok := perguntarAberto(pedido, 8*time.Second); ok && abertoRespondeuBem(resposta) {
+		return
+	} else if ok || travaOcupada() {
+		registrarLog("o Montzion aberto não mostrou a janela (resposta %q); fechando para abrir de novo", resposta)
+	}
+	encerrarAberto()
 	eu, err := os.Executable()
 	if err != nil {
 		registrarLog("não achou o próprio arquivo: %v", err)
-	}
-	if bundle := pacoteApp(); bundle != "" {
-		if novo := instalarNoMac(bundle); novo != "" {
-			// A cópia instalada abre no lugar desta.
-			saida, err := exec.Command("/usr/bin/open", "-n", novo).CombinedOutput()
-			if err == nil {
-				return
-			}
-			registrarLog("não abriu %s pelo Finder: %v %s", novo, err, strings.TrimSpace(string(saida)))
-			// Segue com o programa da cópia instalada (o desta pasta temporária do Mac pode já não existir).
-			eu = filepath.Join(novo, "Contents", "MacOS", "montzion")
-		}
-	}
-	if l, err := net.Listen("tcp", portaTrava); err != nil {
-		// Já aberto: traz para a frente (ou abre a página do link).
-		pedido := pedidoFocar
-		if caminho != "" {
-			pedido = pedidoAbrir(caminho)
-		}
-		if mandarPedido(pedido, 3*time.Second) {
-			return
-		}
-		registrarLog("outro Montzion segura a trava, mas não respondeu")
-		return
-	} else {
-		l.Close()
-	}
-	if eu == "" {
 		rodarFundo(caminho)
 		return
 	}
@@ -88,10 +87,14 @@ func main() {
 func rodarFundo(caminho string) {
 	trava, err := net.Listen("tcp", portaTrava)
 	if err != nil {
-		mandarPedido(pedidoFocar, 3*time.Second)
+		registrarLog("outro Montzion já está aberto; este sai")
 		return
 	}
 	defer trava.Close()
+	arquivoPid := filepath.Join(pastaInstalacao(), "montzion.pid")
+	_ = os.MkdirAll(pastaInstalacao(), 0o755)
+	_ = os.WriteFile(arquivoPid, []byte(strconv.Itoa(os.Getpid())), 0o644)
+	defer os.Remove(arquivoPid)
 	navegador := procurarNavegadorMac()
 	if navegador == "" {
 		registrarLog("Chrome/Edge não encontrados")
@@ -108,9 +111,60 @@ func rodarFundo(caminho string) {
 	a := &appNavegador{navegador: navegador, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "mac"}
 	if err := rodarAppNavegador(a, trava); err != nil {
 		registrarLog("%v", err)
-		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nA plataforma vai abrir no navegador.", "", "OK")
+		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")
 		abrirNoNavegador(endereco + caminho)
 	}
+}
+
+func travaOcupada() bool {
+	l, err := net.Listen("tcp", portaTrava)
+	if err != nil {
+		return true
+	}
+	l.Close()
+	return false
+}
+
+// encerrarAberto fecha o Montzion que estiver rodando (pedido "fechar"; se não sair, encerra o processo) e as aberturas
+// antigas que ficaram presas (ex.: esperando uma caixa de mensagem que não apareceu). Só processos "montzion" deste
+// usuário; o próprio processo fica.
+func encerrarAberto() {
+	if travaOcupada() {
+		if mandarPedido(pedidoFechar, 12*time.Second) {
+			esperarTravaLivre(5 * time.Second)
+		}
+	}
+	if travaOcupada() {
+		if dados, err := os.ReadFile(filepath.Join(pastaInstalacao(), "montzion.pid")); err == nil {
+			if pid, _ := strconv.Atoi(strings.TrimSpace(string(dados))); pid > 1 && pid != os.Getpid() && ehMontzion(pid) {
+				registrarLog("o Montzion aberto (processo %d) não fechou; encerrando à força", pid)
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+				esperarTravaLivre(3 * time.Second)
+			}
+		}
+	}
+	saida, _ := exec.Command("pgrep", "-x", "-U", strconv.Itoa(os.Getuid()), "montzion").Output()
+	for _, campo := range strings.Fields(string(saida)) {
+		pid, _ := strconv.Atoi(campo)
+		if pid <= 1 || pid == os.Getpid() || pid == os.Getppid() {
+			continue
+		}
+		registrarLog("encerrando abertura antiga do Montzion que ficou presa (processo %d)", pid)
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+		go func(pid int) {
+			time.Sleep(2 * time.Second)
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}(pid)
+	}
+	if len(strings.Fields(string(saida))) > 1 {
+		time.Sleep(2500 * time.Millisecond)
+	}
+}
+
+// ehMontzion: o processo é deste programa (o número do processo no arquivo pode ter sido reaproveitado por outro).
+func ehMontzion(pid int) bool {
+	saida, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "comm=").Output()
+	return err == nil && strings.HasSuffix(strings.TrimSpace(string(saida)), "montzion")
 }
 
 func procurarNavegadorMac() string {
@@ -152,68 +206,78 @@ func pacoteApp() string {
 	return bundle
 }
 
-// instalarNoMac copia o Montzion.app para a pasta Aplicativos quando ele foi aberto de outro lugar. Devolve o
-// caminho da cópia instalada ("" = seguir com este mesmo, já instalado ou se a pessoa não quis copiar).
-func instalarNoMac(bundle string) string {
+// pastasAplicativos: /Applications e ~/Applications.
+func pastasAplicativos() []string {
 	home, _ := os.UserHomeDir()
-	pastas := []string{"/Applications", filepath.Join(home, "Applications")}
-	for _, p := range pastas {
+	return []string{"/Applications", filepath.Join(home, "Applications")}
+}
+
+// continuarForaDeAplicativos: aberto de fora da pasta Aplicativos (ex.: direto da pasta Transferências), explica como
+// instalar. Devolve true para abrir (já está em Aplicativos, ou a pessoa quis abrir assim mesmo).
+func continuarForaDeAplicativos(bundle string) bool {
+	for _, p := range pastasAplicativos() {
 		if filepath.Dir(bundle) == p {
-			return "" // já está em Aplicativos
+			return true
 		}
 	}
-	destino := ""
-	for _, p := range pastas {
+	instalado := ""
+	for _, p := range pastasAplicativos() {
 		if _, err := os.Stat(filepath.Join(p, nomeApp+".app")); err == nil {
-			destino = filepath.Join(p, nomeApp+".app")
+			instalado = filepath.Join(p, nomeApp+".app")
 			break
 		}
 	}
-	atualizacao := destino != ""
-	if atualizacao && versaoDoApp(destino) == versao {
-		return destino // a mesma versão já está em Aplicativos: abre a de lá, sem copiar de novo
+	if instalado != "" && versaoDoApp(instalado) == versao {
+		return true // a mesma versão já está instalada: abre sem perguntar
 	}
-	if !atualizacao {
-		if dialogo("Instalar o Montzion na pasta Aplicativos deste Mac?\n\nDepois é só abrir pelo Launchpad ou pela pasta Aplicativos (dica: arraste o ícone para o Dock).", bundle, "Agora não", "Instalar") != "Instalar" {
-			return ""
-		}
-		destino = filepath.Join(pastas[0], nomeApp+".app")
-	} else if mandarPedido(pedidoFechar, 15*time.Second) {
-		registrarLog("atualização: o Montzion aberto foi fechado para abrir a versão nova")
-		esperarTravaLivre(10 * time.Second)
+	texto := "Para instalar, arraste o Montzion para a pasta Aplicativos (no Finder, da pasta Transferências para Aplicativos) e abra de lá.\n\nAssim ele fica num lugar só e aparece no Launchpad."
+	if instalado != "" {
+		texto = fmt.Sprintf("Esta é a versão %s e a da pasta Aplicativos é a %s.\n\nPara atualizar, arraste este Montzion para a pasta Aplicativos e escolha \"Substituir\". Depois abra de lá.", versao, valorOuTraco(versaoDoApp(instalado)))
 	}
-	err := copiarApp(bundle, destino)
-	if err != nil && !atualizacao {
-		registrarLog("não copiou para %s: %v; tentando na pasta Aplicativos do usuário", destino, err)
-		_ = os.MkdirAll(pastas[1], 0o755)
-		destino = filepath.Join(pastas[1], nomeApp+".app")
-		err = copiarApp(bundle, destino)
+	if dialogo(texto, bundle, "Abrir assim mesmo", "Mostrar no Finder") != "Mostrar no Finder" {
+		return true
 	}
-	if err != nil {
-		registrarLog("instalação falhou: %v", err)
-		dialogo("Não foi possível copiar o Montzion para a pasta Aplicativos: "+err.Error()+"\n\nEle vai abrir mesmo assim. Você também pode arrastar o Montzion para a pasta Aplicativos pelo Finder.", bundle, "OK")
-		return ""
+	home, _ := os.UserHomeDir()
+	baixado := filepath.Join(home, "Downloads", nomeApp+".app")
+	if _, err := os.Stat(baixado); err == nil {
+		_ = exec.Command("/usr/bin/open", "-R", baixado).Run() // a pasta Transferências, com o Montzion selecionado
+	} else {
+		_ = exec.Command("/usr/bin/open", filepath.Join(home, "Downloads")).Run()
 	}
-	registrarLog("instalado em %s", destino)
-	if !atualizacao {
-		dialogo("Montzion instalado na pasta Aplicativos!\n\nAgora ele vai abrir. O arquivo baixado pode ir para o Lixo.", destino, "OK")
-	}
-	return destino
+	_ = exec.Command("/usr/bin/open", "/Applications").Run()
+	return false
 }
 
-// copiarApp copia o .app inteiro (com o ditto do próprio Mac, que mantém assinatura e atributos) e troca o antigo.
-func copiarApp(origem, destino string) error {
-	novo := destino + ".novo"
-	_ = os.RemoveAll(novo)
-	if saida, err := exec.Command("/usr/bin/ditto", origem, novo).CombinedOutput(); err != nil {
-		_ = os.RemoveAll(novo)
-		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(saida)))
+func valorOuTraco(s string) string {
+	if s == "" {
+		return "anterior"
 	}
-	if err := os.RemoveAll(destino); err != nil {
-		_ = os.RemoveAll(novo)
-		return err
+	return s
+}
+
+// apagarSobrasDeInstalacao: as versões 3.1.49–3.1.50 se copiavam para a pasta Aplicativos e, se não desse, para a
+// pasta Aplicativos do usuário (~/Applications), deixando dois Montzion; uma cópia interrompida deixava
+// "Montzion.app.novo". Rodando da pasta Aplicativos, apaga essas sobras.
+func apagarSobrasDeInstalacao(bundle string) {
+	pastas := pastasAplicativos()
+	for _, p := range pastas {
+		if sobra := filepath.Join(p, nomeApp+".app.novo"); existe(sobra) {
+			registrarLog("apagando sobra de instalação: %s", sobra)
+			_ = os.RemoveAll(sobra)
+		}
 	}
-	return os.Rename(novo, destino)
+	principal := filepath.Join(pastas[0], nomeApp+".app")
+	if bundle == principal {
+		if duplicado := filepath.Join(pastas[1], nomeApp+".app"); existe(duplicado) {
+			registrarLog("apagando cópia duplicada do Montzion: %s", duplicado)
+			_ = os.RemoveAll(duplicado)
+		}
+	}
+}
+
+func existe(caminho string) bool {
+	_, err := os.Stat(caminho)
+	return err == nil
 }
 
 // versaoDoApp: a versão escrita no Info.plist de um Montzion.app ("" se não der para ler).
@@ -250,7 +314,8 @@ func dialogo(texto, icone string, botoes ...string) string {
 	for i, b := range botoes {
 		lista[i] = aspas(b)
 	}
-	script := fmt.Sprintf(`display dialog %s with title %s buttons {%s} default button %s`, aspas(texto), aspas(nomeApp), strings.Join(lista, ", "), aspas(botoes[len(botoes)-1]))
+	// "giving up after": a caixa some sozinha em 2 minutos (o Montzion nunca fica preso esperando uma caixa escondida).
+	script := fmt.Sprintf(`display dialog %s with title %s buttons {%s} default button %s giving up after 120`, aspas(texto), aspas(nomeApp), strings.Join(lista, ", "), aspas(botoes[len(botoes)-1]))
 	if icone != "" {
 		if _, err := os.Stat(filepath.Join(icone, "Contents", "Resources", "montzion.icns")); err == nil {
 			script += " with icon POSIX file " + aspas(filepath.Join(icone, "Contents", "Resources", "montzion.icns"))
@@ -258,10 +323,13 @@ func dialogo(texto, icone string, botoes ...string) string {
 	} else {
 		script += " with icon note"
 	}
-	saida, err := exec.Command("/usr/bin/osascript", "-e", script).Output()
+	// "activate" traz a caixa para a frente (o Montzion não tem janela própria para ela aparecer em cima).
+	saida, err := exec.Command("/usr/bin/osascript", "-e", "activate", "-e", script).Output()
 	if err != nil {
 		return "" // fechou a caixa (Esc) ou o AppleScript não rodou
 	}
+	// Resposta: "button returned:Abrir, gave up:false" (com "gave up:true" e botão vazio quando a caixa sumiu sozinha).
 	_, botao, _ := strings.Cut(strings.TrimSpace(string(saida)), "button returned:")
+	botao, _, _ = strings.Cut(botao, ", gave up:")
 	return strings.TrimSpace(botao)
 }

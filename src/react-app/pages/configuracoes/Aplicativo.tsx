@@ -91,7 +91,7 @@ function AtualizacaoApp() {
             )}
             <p className="texto-fraco pequeno" style={{ margin: "6px 0 0" }}>
               {mac
-                ? "Baixe e abra o Montzion baixado (na pasta Transferências): ele fecha esta janela, entra no lugar da versão instalada e abre de novo. O Mac pede a liberação em Privacidade e Segurança outra vez, como na instalação."
+                ? "Baixe, arraste o Montzion para a pasta Aplicativos escolhendo Substituir e abra de lá: a versão nova fecha esta janela e abre no lugar. O Mac pede a liberação em Privacidade e Segurança outra vez, como na instalação."
                 : "Baixe e abra o instalador: ele fecha esta janela do Montzion, instala a versão nova e abre de novo sozinho, sem perder configurações."}{" "}
               Se houver disputa com o robô ligado, atualize depois que ela acabar.
             </p>
@@ -285,23 +285,42 @@ function BaixarMac({ versao }: { versao: string }) {
           <strong>Transferências</strong> (se aparecer o .zip, dê dois cliques nele).
         </li>
         <li>
-          Dê dois cliques no Montzion. Na primeira vez, o Mac avisa que não pode verificar o aplicativo: clique em <strong>Concluído</strong> (não em
-          "Mover para o Lixo").
+          No Finder, <strong>arraste o Montzion da pasta Transferências para a pasta Aplicativos</strong>. Se o Mac perguntar, escolha{" "}
+          <strong>Substituir</strong>.
+        </li>
+        <li>
+          Abra o Montzion pela pasta Aplicativos (ou pelo Launchpad). Na primeira vez, o Mac avisa que não pode verificar o aplicativo: clique em{" "}
+          <strong>Concluído</strong> (não em "Mover para o Lixo").
         </li>
         <li>
           Abra <strong>Ajustes do Sistema → Privacidade e Segurança</strong>, desça até o fim e clique em <strong>Abrir mesmo assim</strong> ao lado do
           Montzion. Confirme com a senha do Mac (ou Touch ID) e clique em <strong>Abrir mesmo assim</strong> de novo. O aviso aparece porque o
-          aplicativo ainda não tem a assinatura paga da Apple.
+          aplicativo ainda não tem a assinatura paga da Apple (e volta a cada versão nova).
         </li>
         <li>
-          O Montzion pergunta se pode ir para a pasta <strong>Aplicativos</strong>: clique em <strong>Instalar</strong>. Depois é só abrir pelo
-          Launchpad ou pela pasta Aplicativos (dica: arraste o ícone para o Dock).
-        </li>
-        <li>
-          Para atualizar, baixe e abra de novo: ele fecha o Montzion aberto e entra no lugar. Para remover, arraste o Montzion da pasta Aplicativos
-          para o Lixo.
+          Para atualizar, baixe de novo e arraste para a pasta Aplicativos escolhendo <strong>Substituir</strong>. Ao abrir, a versão nova fecha a
+          antiga sozinha. Para remover, arraste o Montzion da pasta Aplicativos para o Lixo.
         </li>
       </ol>
+      <details className="ajuda-defender">
+        <summary>
+          <ShieldAlert size={15} /> O Montzion não abre ou aparece duas vezes?
+        </summary>
+        <ol className="passos-app">
+          <li>
+            Abra o <strong>Monitor de Atividade</strong>, procure "Montzion", selecione cada um e clique no <strong>X</strong> →{" "}
+            <strong>Forçar Encerramento</strong> (o "Encerrar" comum não fecha o Montzion).
+          </li>
+          <li>
+            Apague todas as cópias do Montzion (pasta Aplicativos, pasta Transferências e a pasta Aplicativos da sua pasta de usuário, se houver) e
+            esvazie o Lixo.
+          </li>
+          <li>Baixe de novo, arraste para a pasta Aplicativos e abra de lá.</li>
+        </ol>
+        <p className="texto-fraco pequeno">
+          Da versão 3.1.51 em diante, abrir o Montzion já fecha sozinho uma abertura anterior que tenha ficado presa.
+        </p>
+      </details>
       <p className="texto-fraco pequeno nota-app">
         <ShieldAlert size={14} /> A janela do Montzion e a do gov.br abrem no Chrome (o ícone no Dock é o do Chrome), com um perfil só do Montzion,
         separado do seu Chrome de sempre. O aplicativo só abre o endereço montzion.com.br.

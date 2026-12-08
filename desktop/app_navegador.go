@@ -14,9 +14,12 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -107,10 +110,15 @@ type appNavegador struct {
 // chegam os pedidos de uma segunda abertura (trazer para a frente, abrir uma página, fechar para atualizar).
 func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 	_ = os.MkdirAll(a.perfil, 0o755)
+	// Um Chrome do perfil do Montzion que ficou aberto sem o Montzion (ex.: o Montzion foi encerrado à força) prende o
+	// perfil: o Chrome novo entregaria a janela a ele e fecharia na hora, sem o robô. Como a trava garante que não há
+	// outro Montzion aberto, qualquer Chrome deste perfil é sobra e é fechado antes.
+	encerrarNavegadorDoPerfil(a.perfil)
 	arquivoPorta := filepath.Join(a.perfil, "DevToolsActivePort")
 	_ = os.Remove(arquivoPorta)
 	porta := portaLivre()
 	a.cmd = exec.Command(a.navegador, append(argumentosNavegador(porta, a.perfil), a.extras...)...)
+	grupoProprio(a.cmd)
 	if err := a.cmd.Start(); err != nil {
 		return fmt.Errorf("não abriu %s: %w", a.navegador, err)
 	}
@@ -124,15 +132,37 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 	if trava != nil {
 		go a.atender(trava)
 	}
-	primeira := true
+	sinais := make(chan os.Signal, 1)
+	signal.Notify(sinais, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer signal.Stop(sinais)
+	go func() {
+		if s, ok := <-sinais; ok {
+			registrarLog("encerrado pelo sistema (%v); fechando o navegador do Montzion", s)
+			a.fechar()
+			os.Exit(0)
+		}
+	}()
+	primeira, conectou := true, false
 	for {
-		ws, real, err := esperarDevTools(arquivoPorta, porta, 60*time.Second)
+		ws, real, err := esperarNavegador(arquivoPorta, porta, 60*time.Second, a.saiu)
 		if err != nil {
 			registrarLog("robô de lances: %v", err)
+			if !conectou {
+				// Sem janela e sem robô: não fica rodando à toa (o Montzion pareceria aberto sem abrir nada).
+				select {
+				case <-a.saiu:
+					return errors.New("o navegador fechou logo depois de abrir")
+				default:
+				}
+				matarGrupo(a.cmd)
+				<-a.saiu
+				return errors.New("o navegador abriu, mas não respondeu ao Montzion em 60 s")
+			}
 		} else if cdp, err := conectarCDP(ws); err != nil {
 			registrarLog("robô de lances: não conectou: %v", err)
 		} else {
 			registrarLog("ponte do robô ligada (porta %d)", real)
+			conectou = true
 			a.mu.Lock()
 			a.cdp = cdp
 			a.mu.Unlock()
@@ -154,6 +184,9 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 				registrarLog("ponte do robô desligada")
 			}
 			cdp.Fechar()
+			a.mu.Lock()
+			a.cdp = nil
+			a.mu.Unlock()
 		}
 		select {
 		case <-a.saiu:
@@ -161,6 +194,48 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+// esperarNavegador: como esperarDevTools, mas desiste na hora se o navegador fechar.
+func esperarNavegador(arquivo string, pedida int, espera time.Duration, saiu <-chan struct{}) (string, int, error) {
+	limite := time.Now().Add(espera)
+	for {
+		for _, porta := range []int{portaAtiva(arquivo), pedida} {
+			if porta <= 0 {
+				continue
+			}
+			if ws, err := enderecoDevTools(porta, 0); err == nil {
+				return ws, porta, nil
+			}
+		}
+		select {
+		case <-saiu:
+			return "", 0, errors.New("o navegador fechou")
+		case <-time.After(300 * time.Millisecond):
+		}
+		if time.Now().After(limite) {
+			return "", 0, errors.New("o navegador não abriu a porta de controle")
+		}
+	}
+}
+
+// encerrarNavegadorDoPerfil fecha os processos do navegador abertos com o perfil do Montzion (só esse perfil: o
+// Chrome de sempre da pessoa não é tocado).
+func encerrarNavegadorDoPerfil(perfil string) {
+	padrao := "--user-data-dir=" + regexp.QuoteMeta(perfil) + "( |$)"
+	if exec.Command("pgrep", "-f", "--", padrao).Run() != nil {
+		return // nenhum
+	}
+	registrarLog("havia um navegador do Montzion aberto sem o Montzion; fechando")
+	_ = exec.Command("pkill", "-f", "--", padrao).Run()
+	for i := 0; i < 25; i++ {
+		time.Sleep(200 * time.Millisecond)
+		if exec.Command("pgrep", "-f", "--", padrao).Run() != nil {
+			return
+		}
+	}
+	_ = exec.Command("pkill", "-9", "-f", "--", padrao).Run()
+	time.Sleep(500 * time.Millisecond)
 }
 
 // abrirPlataforma: na primeira janela (a página "Abrindo…"), coloca o aviso de aplicativo antes de qualquer página
@@ -258,13 +333,14 @@ func (a *appNavegador) vigiarJanela(cdp *clienteCDP) {
 	}
 }
 
-// focar traz a janela da plataforma para a frente (e, se pedido, abre uma página dela).
-func (a *appNavegador) focar(caminho string) {
+// focar traz a janela da plataforma para a frente (e, se pedido, abre uma página dela). Devolve false se não deu
+// (navegador ainda sem ligação com o Montzion).
+func (a *appNavegador) focar(caminho string) bool {
 	a.mu.Lock()
 	cdp := a.cdp
 	a.mu.Unlock()
 	if cdp == nil {
-		return
+		return false
 	}
 	for _, t := range paginasAbertas(cdp) {
 		if !mesmoSite(t.URL, a.cfg.Plataforma) {
@@ -281,10 +357,11 @@ func (a *appNavegador) focar(caminho string) {
 			}
 		}
 		mostrarJanela(cdp, t.TargetID)
-		return
+		return true
 	}
 	// Sem janela da plataforma (fechada há instantes): abre outra.
-	_, _ = cdp.Chamar("", "Target.createTarget", mapa{"url": strings.TrimRight(a.cfg.Plataforma, "/") + caminho, "newWindow": true}, 5*time.Second)
+	_, err := cdp.Chamar("", "Target.createTarget", mapa{"url": strings.TrimRight(a.cfg.Plataforma, "/") + caminho, "newWindow": true}, 5*time.Second)
+	return err == nil
 }
 
 // mostrarJanela tira a janela do Dock (se minimizada) e a traz para a frente.
@@ -303,8 +380,9 @@ func mostrarJanela(cdp *clienteCDP, alvo string) {
 	_, _ = cdp.Chamar("", "Target.activateTarget", mapa{"targetId": alvo}, 5*time.Second)
 }
 
-// Pedidos de uma segunda abertura do Montzion: "abrir <caminho>" (link ou só trazer para a frente) e "fechar"
-// (a versão nova vai entrar no lugar).
+// Pedidos de uma segunda abertura do Montzion: "focar" (trazer para a frente), "abrir <caminho>" (link) e "fechar"
+// (a versão nova vai entrar no lugar). focar/abrir respondem "ok <versão> <pid>" quando a janela apareceu ou
+// "falha <versão> <pid>" quando o Montzion aberto está sem janela: aí a segunda abertura fecha esse e abre de novo.
 const pedidoFechar = "fechar\n"
 const pedidoFocar = "focar\n"
 
@@ -324,11 +402,11 @@ func (a *appNavegador) atender(trava net.Listener) {
 				a.fechar()
 				_, _ = c.Write([]byte("ok\n"))
 			case linha == pedidoFocar:
-				a.focar("")
+				_, _ = c.Write([]byte(respostaFocar(a.focar(""))))
 			default:
 				if caminho := lerPedidoAbrir(linha); caminho != "" {
 					registrarLog("link montzion:// recebido: %s", caminho)
-					a.focar(caminho)
+					_, _ = c.Write([]byte(respostaFocar(a.focar(caminho))))
 				}
 			}
 		}(c)
@@ -346,11 +424,40 @@ func (a *appNavegador) fechar() {
 	select {
 	case <-a.saiu:
 	case <-time.After(8 * time.Second):
-		if a.cmd != nil && a.cmd.Process != nil {
-			_ = a.cmd.Process.Kill()
-		}
+		matarGrupo(a.cmd)
 		<-a.saiu
 	}
+}
+
+func respostaFocar(ok bool) string {
+	estado := "ok"
+	if !ok {
+		estado = "falha"
+		registrarLog("pedido para mostrar a janela, mas o navegador está sem ligação com o Montzion")
+	}
+	return fmt.Sprintf("%s %s %d\n", estado, versao, os.Getpid())
+}
+
+// perguntarAberto manda um pedido ao Montzion aberto e devolve a resposta (ok=false se nenhum respondeu).
+func perguntarAberto(pedido string, espera time.Duration) (string, bool) {
+	c, err := net.DialTimeout("tcp", portaTrava, 2*time.Second)
+	if err != nil {
+		return "", false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(espera))
+	if _, err := c.Write([]byte(pedido)); err != nil {
+		return "", false
+	}
+	resposta, _ := bufio.NewReader(c).ReadString('\n')
+	resposta = strings.TrimSpace(resposta)
+	return resposta, resposta != ""
+}
+
+// abertoRespondeuBem: a resposta de focar/abrir diz que a janela apareceu, na mesma versão deste programa.
+func abertoRespondeuBem(resposta string) bool {
+	campos := strings.Fields(resposta)
+	return len(campos) >= 2 && campos[0] == "ok" && campos[1] == versao
 }
 
 // mandarPedido envia um pedido ao Montzion aberto e espera a resposta (se houver). Devolve false se nenhum respondeu.

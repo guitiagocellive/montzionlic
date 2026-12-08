@@ -366,17 +366,29 @@ do Compras): o portal abre a sala de disputa assim ("Você está sendo redirecio
 aberto por script. Os scripts das páginas precisam de `Page.enable` na sessão para valer nas próximas páginas. Fechar a janela da plataforma fecha o
 Montzion (e a janela do gov.br).
 
-`desktop/main_darwin.go`: aberto de fora da pasta Aplicativos, o Montzion.app oferece se copiar para lá (com o
-`ditto` do Mac); aberto de novo com uma versão já instalada, fecha a aberta (pedido "fechar" pela trava, porta local
-47811) e entra no lugar. O Montzion.app só dispara e sai (sem ícone no Dock, `LSUIElement`); quem fica rodando é uma
-cópia em segundo plano (`--fundo`), para que clicar de novo no ícone traga a janela aberta para a frente. Sem
-Chrome/Edge, avisa e abre a plataforma no navegador padrão (sem o robô). Registro em
+`desktop/main_darwin.go`: instala-se como qualquer aplicativo do Mac, arrastando para a pasta Aplicativos. Aberto de
+fora dela, explica isso ("Mostrar no Finder" abre Transferências e Aplicativos) ou abre assim mesmo. Ele não se copia
+sozinho: as versões 3.1.49–3.1.50 faziam isso (com `ditto`, e para `~/Applications` se `/Applications` falhasse),
+deixavam dois Montzion no Mac e a abertura da cópia nova falhava; rodando de `/Applications`, a 3.1.51 apaga
+`~/Applications/Montzion.app` e `Montzion.app.novo` que sobraram. O Montzion.app só dispara e sai (sem ícone no Dock,
+`LSUIElement`); quem fica rodando é uma cópia em segundo plano (`--fundo`, com o número do processo em
+`montzion.pid`), para que clicar de novo no ícone traga a janela aberta para a frente.
+
+Nada fica rodando sem janela: a abertura pergunta ao Montzion aberto (porta local 47811) e ele responde
+`ok <versão> <pid>` só se mostrou a janela; sem resposta, com `falha` ou com outra versão, ela pede para ele fechar,
+encerra à força se não sair e também encerra aberturas antigas presas (processos `montzion` do usuário). O processo
+em segundo plano fecha antes qualquer Chrome que tenha sobrado com o perfil do Montzion (senão o Chrome novo entregaria
+a janela a ele e fecharia na hora), sai se o navegador fechar logo ao abrir ou não responder em 60 s (encerrando o grupo
+de processos dele) e, encerrado pelo sistema (SIGTERM), fecha o Chrome junto. As caixas de mensagem vêm para a frente e
+somem sozinhas em 2 minutos; a abertura sai em no máximo 3 minutos. O "Encerrar" comum do Monitor de Atividade não
+fecha o Montzion (é um pedido do sistema que só aplicativos com janela própria recebem); "Forçar Encerramento" fecha.
+Sem Chrome/Edge, avisa e abre a plataforma no navegador padrão (sem o robô). Registro em
 `~/Library/Application Support/Montzion/montzion.log`. Os links `montzion://` só abrem o aplicativo (o caminho da
 página chega ao Mac por evento do sistema, que o programa em Go não lê).
 
 Sem a conta paga de desenvolvedor da Apple, o aplicativo leva só a assinatura **ad-hoc** (gratuita): na primeira vez,
 o Mac avisa que não pode verificar o aplicativo e a pessoa libera em Ajustes do Sistema → Privacidade e Segurança →
-"Abrir mesmo assim" (passo a passo na página Configurações → Aplicativo). A seção do Mac só aparece quando
+"Abrir mesmo assim" (passo a passo na página Configurações → Aplicativo, com o que fazer se o Montzion não abrir). A seção do Mac só aparece quando
 `public/downloads/versao.json` tem `"mac": "<versão>"`; a verificação de atualização do Mac compara com esse campo.
 
 Para gerar (Go 1.22+, Python 3 e o [rcodesign](https://github.com/indygreg/apple-platform-rs) para a assinatura

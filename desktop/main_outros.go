@@ -20,7 +20,8 @@ func main() {
 	if nav := os.Getenv("MONTZION_NAVEGADOR"); nav != "" {
 		trava, err := net.Listen("tcp", portaTrava)
 		if err != nil {
-			fmt.Println("já aberto:", mandarPedido(pedidoFocar, 3e9))
+			resposta, _ := perguntarAberto(pedidoFocar, 8e9)
+			fmt.Println("já aberto:", resposta, abertoRespondeuBem(resposta))
 			return
 		}
 		cfg := configuracao()
