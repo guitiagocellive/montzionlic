@@ -621,13 +621,31 @@ function Chat({
   const carga = useCarga(
     true,
     async () => {
-      const query = `size=300&page=0&legadoAsp=false${de ? `&identificadorParticipante=${de}` : ""}`;
       // O Compras.gov.br responde 404 quando não há mensagens com essa empresa no item.
-      const r = await pedir({ caminho: `/comprasnet-mensagem/v2/chat/${compra.chave}/itens/${item.numero}`, query, captcha: true }).catch((e) => {
-        if ((e as { status?: number }).status === 404 || /404|não encontr|not found|nenhuma mensagem/i.test(mensagemDeErro(e))) return { dados: [] };
-        throw e;
-      });
-      const lista = Array.isArray(r.dados) ? r.dados : [];
+      const pagina = async (n: number) => {
+        const query = `size=300&page=${n}&legadoAsp=false${de ? `&identificadorParticipante=${de}` : ""}`;
+        const r = await pedir({ caminho: `/comprasnet-mensagem/v2/chat/${compra.chave}/itens/${item.numero}`, query, captcha: true }).catch((e) => {
+          if ((e as { status?: number }).status === 404 || /404|não encontr|not found|nenhuma mensagem/i.test(mensagemDeErro(e))) return { dados: [] };
+          throw e;
+        });
+        // Uma lista ou, desde 12/2026, um objeto { lista, pagination: { totalRecords } } (a tela oficial aceita os dois).
+        // Antes só a lista era lida e o chat aparecia vazio ("Nenhuma mensagem neste item").
+        const bruto = r.dados as unknown;
+        const obj = bruto && typeof bruto === "object" ? (bruto as Record<string, unknown>) : {};
+        const itens = Array.isArray(bruto)
+          ? bruto
+          : ((["lista", "mensagens", "content", "itens", "registros"].map((k) => obj[k]).find(Array.isArray) as unknown[] | undefined) ?? []);
+        const pag = (obj.pagination ?? obj.paginacao) as { totalRecords?: number } | undefined;
+        return { itens, total: typeof pag?.totalRecords === "number" ? pag.totalRecords : null };
+      };
+      const primeira = await pagina(0);
+      const lista = [...primeira.itens];
+      // Se o Compras devolveu menos do que o total (página menor que a pedida), lê as próximas.
+      for (let n = 1; n < 10 && primeira.total != null && lista.length < primeira.total; n++) {
+        const p = await pagina(n);
+        if (!p.itens.length) break;
+        lista.push(...p.itens);
+      }
       return lista
         .map(lerMensagem)
         .filter((m): m is MensagemAcomp => !!m)
