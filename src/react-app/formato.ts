@@ -7,6 +7,13 @@ export function formatarMoeda(valor: number | null | undefined): string {
   return valor == null || !Number.isFinite(valor) ? "—" : moeda.format(valor);
 }
 
+const moeda4 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** Como formatarMoeda, mas mostra até 4 casas quando o valor tem (lances de 4 casas: R$ 27,1950 → "R$ 27,195"). */
+export function formatarLance(valor: number | null | undefined): string {
+  return valor == null || !Number.isFinite(valor) ? "—" : moeda4.format(valor);
+}
+
 export function formatarNumero(valor: number | null | undefined): string {
   return valor == null || !Number.isFinite(valor) ? "—" : numero.format(valor);
 }

@@ -198,7 +198,8 @@ export function Avisos() {
     const aoAvisar = (e: Event) => {
       const { texto, tipo } = (e as CustomEvent).detail;
       const id = ++contador;
-      setAvisos((a) => [...a, { id, texto, tipo }]);
+      // O mesmo aviso de novo (ex.: clicou várias vezes): troca o que já está na tela em vez de empilhar cópias.
+      setAvisos((a) => [...a.filter((x) => !(x.texto === texto && x.tipo === tipo)), { id, texto, tipo }]);
       setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), 4500);
     };
     window.addEventListener("aviso", aoAvisar);

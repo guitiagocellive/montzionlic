@@ -3,7 +3,7 @@
 import { type CompraAcomp, idEmpresa, type PropostaEmpresa } from "../../../shared/acompanhamento";
 import type { ItemLicitacao, Licitacao } from "../../../shared/tipos";
 import { api } from "../../api";
-import { formatarMoeda } from "../../formato";
+import { formatarLance as formatarMoeda } from "../../formato";
 import { ponte } from "../../robo/ponte";
 import { buscarCompras, chaveDoLink } from "./comprasCadastro";
 import { analisarPropostas, carregarPropostas, pedir } from "./ItemCompras";
@@ -48,7 +48,11 @@ export async function puxarDadosDaLicitacao(l: Licitacao, itens: ItemLicitacao[]
     const dados = await carregarPropostas(compra, n, cnpj).catch(() => null);
     const minha = dados?.minha ?? null;
     if (!dados || !minha) {
-      semDados.push(String(it.numero));
+      // Disputa encerrada e julgamento ainda não aberto: o Compras.gov.br não mostra as propostas, mas a classificação
+      // dos lances já diz a colocação e o nosso valor (a mesma que o robô lê na disputa).
+      const pelaDisputa = await resultadoPelosLances(chave, n);
+      if (pelaDisputa) porItem[it.id] = pelaDisputa;
+      else semDados.push(String(it.numero));
       continue;
     }
     const analise = analisarPropostas(dados, cnpj);
@@ -96,6 +100,23 @@ export async function puxarDadosDaLicitacao(l: Licitacao, itens: ItemLicitacao[]
     };
   }
   return { porItem, semDados };
+}
+
+/** Colocação e valor pela classificação dos lances (melhor lance de cada empresa), pelo aplicativo. */
+async function resultadoPelosLances(chave: string, numeroItem: number): Promise<ResultadoPuxado | null> {
+  const r = await ponte.classificacao(chave, numeroItem).catch(() => null);
+  const posicoes = r?.posicoes ?? [];
+  const i = posicoes.findIndex((p) => p.nosso);
+  if (i < 0) return null;
+  return {
+    resultado: "acompanhando",
+    colocacao: i + 1,
+    nosso_lance: posicoes[i].valor,
+    vencedor: "",
+    valor_vencedor: null,
+    motivo_perda: "",
+    situacao: `Disputa encerrada: ${i + 1}º de ${posicoes.length} nos lances — aguardando o julgamento`,
+  };
 }
 
 const AUTO = "Puxado do Compras.gov.br";
