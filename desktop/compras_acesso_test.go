@@ -26,6 +26,7 @@ func TestListaFechadaDoFornecedor(t *testing.T) {
 		{Metodo: "POST", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/participacao", Corpo: []byte(`{"declaracaoMeEpp":true}`)},
 		{Metodo: "POST", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/itens/2/participacao", Corpo: []byte(`{"valor":10}`)},
 		{Metodo: "PUT", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/itens/2/participacao", Corpo: []byte(`{"valor":9}`)},
+		{Metodo: "PUT", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/itens/2/participacoes/convocacoes-anexos/situacoes"},
 		{Metodo: "DELETE", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/itens/2/participacao"},
 	}
 	for _, p := range pode {

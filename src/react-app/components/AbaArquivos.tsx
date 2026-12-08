@@ -16,7 +16,7 @@ import { CATEGORIAS_ARQUIVO } from "../../shared/negocio";
 import type { Arquivo, Documento, Empresa } from "../../shared/tipos";
 import { api, enviarArquivo, mensagemDeErro } from "../api";
 import { zipDaHabilitacao } from "../documentos/habilitacao";
-import { montarZip, nomeDeArquivo, salvarNoComputador } from "../documentos/zip";
+import { montarZip, nomeDeArquivo, nomeParaCompras, salvarNoComputador } from "../documentos/zip";
 import { formatarData, formatarTamanho, hojeIso } from "../formato";
 import { avisar, Modal, SeloAssinado, Vazio } from "./Ui";
 import { PreviaArquivo } from "./PreviaArquivo";
@@ -156,7 +156,8 @@ export function AbaArquivos({
         return;
       }
       const blob = await montarZip(pacote.arquivos, (feitos, total) => setJuntando(`Juntando ${feitos} de ${total}…`));
-      const nome = `${nomeDeArquivo(pacote.nome)}.zip`;
+      // Sem acentos nem caracteres especiais: o seletor de arquivos do Compras.gov.br recusa ("habilitação" → "habilitacao").
+      const nome = nomeParaCompras(`${nomeDeArquivo(pacote.nome)}.zip`);
       salvarNoComputador(blob, nome);
       if (blob.size > 50 * 1024 * 1024) {
         avisar("Zip salvo no computador. Ele passa de 50 MB, então não deu para anexar aqui: envie as partes separadas.", "erro");

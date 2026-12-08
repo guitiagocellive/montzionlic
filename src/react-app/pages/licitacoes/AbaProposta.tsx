@@ -47,6 +47,11 @@ interface Automatico {
  * - Valor: o lance final manda. Quando o lance registrado no Resultado muda, ele entra na proposta
  *   mesmo que o valor tenha sido digitado antes.
  */
+/** Valor do lance como texto: 4 casas quando o lance tem mais de 2 (R$ 27,195 → "27.1950"), senão 2. */
+function valorDoLance(v: number): string {
+  return Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? v.toFixed(4) : v.toFixed(2);
+}
+
 export function juntarLinha(salva: Linha | undefined, auto: Automatico, descricaoEdital: string): Linha {
   const novo = { marca: auto.marca, valor: auto.valor, descricao: auto.descricao };
   if (!salva) return { incluir: true, ...novo, auto: novo };
@@ -54,7 +59,7 @@ export function juntarLinha(salva: Linha | undefined, auto: Automatico, descrica
   // e o valor dá lugar ao lance final se ele existir.
   const antes = salva.auto ?? { marca: "\u0000", valor: "\u0000", descricao: descricaoEdital };
   const campo = (k: "marca" | "valor" | "descricao") => {
-    const atual = salva[k] ?? "";
+    const atual = String(salva[k] ?? ""); // rascunho antigo pode ter guardado número em vez de texto
     if (k === "valor" && auto.deOndeValor === "lance" && antes.valor !== auto.valor) return auto.valor;
     return atual.trim() === "" || atual === antes[k] ? novo[k] : atual;
   };
@@ -166,7 +171,8 @@ export function AbaProposta({
       const lance = item.nosso_lance;
       mapa.set(item.id, {
         marca: (c?.marca ?? "").trim(),
-        valor: lance != null ? lance.toFixed(2) : escolhida ? escolhida.calculo.precoVenda.toFixed(2) : "",
+        // Lance de 4 casas (R$ 27,1950) vai com 4 casas; os outros com 2.
+        valor: lance != null && Number.isFinite(Number(lance)) ? valorDoLance(Number(lance)) : escolhida ? escolhida.calculo.precoVenda.toFixed(2) : "",
         descricao: descricaoProduto || item.descricao || "",
         deOndeValor: lance != null ? "lance" : escolhida ? "cotacao" : "",
         deOndeDescricao: descritivo ? "descritivo" : descricaoProduto ? "produto" : "edital",
@@ -590,7 +596,7 @@ export function AbaProposta({
                   </div>
                   <div className="valor-proposta">
                     <div className="entrada">
-                      <input type="number" step="0.01" min="0" value={l.valor} onChange={(e) => mudarItem(i.id, { valor: e.target.value })} placeholder="Valor unit." aria-label="Valor unitário" />
+                      <input type="number" step="0.0001" min="0" value={l.valor} onChange={(e) => mudarItem(i.id, { valor: e.target.value })} placeholder="Valor unit." aria-label="Valor unitário" />
                     </div>
                     {auto.valor && l.valor !== auto.valor ? (
                       <button type="button" className="botao-link" onClick={() => mudarItem(i.id, { valor: auto.valor })} title={auto.deOndeValor === "lance" ? "Usar o lance final registrado no Resultado" : "Usar o preço de venda da cotação"}>

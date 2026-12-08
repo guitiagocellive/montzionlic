@@ -13,6 +13,24 @@ export const nomeDeArquivo = (texto: string) =>
     .trim()
     .slice(0, 120) || "arquivo";
 
+/**
+ * Nome que o seletor de arquivos do Compras.gov.br aceita: sem acentos nem caracteres especiais (só letras, números,
+ * espaço, ponto, hífen, sublinhado e parênteses). "Documentos de habilitação - 08-12-2026.zip" →
+ * "Documentos de habilitacao - 08-12-2026.zip".
+ */
+export function nomeParaCompras(nome: string): string {
+  const m = nome.match(/^(.*?)(\.[A-Za-z0-9]{1,6})?$/);
+  const base =
+    (m?.[1] ?? nome)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9 ._()-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 100) || "arquivo";
+  return base + (m?.[2] ?? "").toLowerCase();
+}
+
 /** Junta os arquivos num .zip (sem baixar). */
 export async function montarZip(arquivos: ArquivoZip[], aoProgredir?: (feitos: number, total: number) => void): Promise<Blob> {
   const PizZip = (await import("pizzip")).default;

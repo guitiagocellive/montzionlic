@@ -1,12 +1,15 @@
 {
-  "versao": "3.1.52",
+  "versao": "3.1.53",
   "data": "2026-12-08",
   "novidades": [
+    "Anexos do item (Acompanhamento): botão \"Encerrar envio de anexos\", o mesmo da tela do Compras.gov.br — avisa o pregoeiro que você terminou.",
+    "Anexos do item: escolha os arquivos direto da licitação do quadro (a proposta gerada, o .zip dos documentos de habilitação...) e envie de uma vez.",
+    "Os arquivos vão ao Compras.gov.br sem acentos nem caracteres especiais no nome (o seletor do Compras recusava), e o .zip dos documentos de habilitação já sai com o nome limpo.",
     "Robô: quando a ligação com a janela do Compras.gov.br cai e volta, o robô continua com a mesma sessão e as mesmas disputas (antes levava uns 20 s para voltar, e o robô anterior seguia rodando com a configuração antiga).",
     "Robô: não manda mais o mesmo lance duas vezes logo depois de um lance aceito (o Compras recusava o repetido).",
     "Robô: a sessão do Compras.gov.br é renovada antes de vencer — não vence mais no meio dos segundos finais. Se vencer na hora do lance, renova e manda o lance na hora.",
     "Robô: lance sem resposta em 3 s não é reenviado às cegas; o robô relê o item e decide de novo.",
     "Robô: com vários itens na reta final, deixa mais captchas prontos e não amontoa leituras da classificação (cada leitura volta a sair em ~0,1 s em vez de até 1,6 s)."
   ],
-  "mac": "3.1.52"
+  "mac": "3.1.53"
 }

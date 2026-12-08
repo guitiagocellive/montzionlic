@@ -6,6 +6,7 @@ import { areaDoCaminho, areasPermitidas, type Funcao, funcaoAtiva } from "../nav
 import { link, navegar } from "../rota";
 import { aplicarTema, modoVisivel, preferenciaAtual } from "../tema";
 import { Avatar } from "./Avatar";
+import { ErroDaTela } from "./ErroDaTela";
 import { Notificacoes } from "./Notificacoes";
 import { useFecharAoClicarFora } from "./useFecharAoClicarFora";
 import { podeVer } from "../../shared/permissoes";
@@ -209,7 +210,7 @@ export function Layout({ usuario, caminho, aoSair, aoMudarUsuario, children }: P
           )}
           {/* Cada página entra com um leve fade (a chave muda com o caminho). */}
           <div key={caminho} className={PAGINAS_LEVES.test(caminho) ? "pagina-leve" : "pagina-entrar"}>
-            {children}
+            <ErroDaTela key={caminho}>{children}</ErroDaTela>
           </div>
         </main>
         {app && temPilula && <PopupGovBr estado={conexao.estado} automatico={naPilula} />}

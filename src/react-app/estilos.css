@@ -16683,3 +16683,59 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
     flex-wrap: wrap;
   }
 }
+
+/* Anexos do item: encerrar o envio e escolher dos arquivos da licitação */
+.encerrar-anexos {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--borda);
+}
+.arquivos-da-licitacao {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-sm);
+  background: var(--fundo-suave, transparent);
+}
+.arquivos-da-licitacao-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.arquivos-da-licitacao ul {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.arquivos-da-licitacao label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.selo-categoria-anexo {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--fundo-chip, rgba(127, 127, 127, 0.15));
+}
+
+/* Tela que quebrou: mostra o erro em vez da tela branca */
+.erro-da-tela {
+  max-width: 760px;
+  margin: 24px auto;
+}
+.erro-da-tela-mensagem {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border-radius: var(--raio-sm);
+  background: var(--vermelho-fundo);
+  color: var(--vermelho);
+  font-size: 0.85rem;
+}

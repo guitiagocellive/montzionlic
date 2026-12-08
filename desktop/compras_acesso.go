@@ -69,6 +69,8 @@ var acoesPermitidas = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`^/comprasnet-fase-externa/v1` + cmp + it + `/participacao$`), // alterar a proposta do item // concluir o envio do recurso / da contrarrazão
 		regexp.MustCompile(`^/comprasnet-fase-externa/v1` + cmp + it + `/recursos$`),
 		regexp.MustCompile(`^/comprasnet-fase-externa/v1` + cmp + it + `/recursos/` + id + `/contrarrazoes$`),
+		// "Encerrar envio de anexos" da convocação (o mesmo botão da tela oficial: avisa o pregoeiro que terminou)
+		regexp.MustCompile(`^/comprasnet-fase-externa/v1` + cmp + it + `/participacoes/convocacoes-anexos/situacoes$`),
 	},
 	"DELETE": { // excluir um anexo seu / a proposta de um item / desistir da intenção de recurso
 		regexp.MustCompile(`^/comprasnet-fase-externa/v1` + cmp + it + `/participacao$`),

@@ -1,5 +1,5 @@
 import { ErroCompras } from "../../robo/ErroCompras";
-import { BellRing, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, Mail, FileUp, Gavel, Loader2, MessageSquare, Paperclip, RefreshCw, Send, Trash2 } from "lucide-react";
+import { BellRing, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, Mail, FileUp, FolderOpen, Gavel, Loader2, MessageSquare, Paperclip, RefreshCw, Send, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   definirCodigoSolicitada,
@@ -22,7 +22,9 @@ import {
   calcularChance,
   ROTULO_CHANCE,
 } from "../../../shared/acompanhamento";
-import { mensagemDeErro } from "../../api";
+import { api, mensagemDeErro } from "../../api";
+import { nomeParaCompras } from "../../documentos/zip";
+import { licitacaoDaCompra } from "./sugestoesQuadro";
 import { avisar, Modal } from "../../components/Ui";
 import { type Conteudo, montarConteudo, Visor } from "../../components/PreviaArquivo";
 import { formatarMoeda } from "../../formato";
@@ -74,12 +76,12 @@ function salvarArquivo(r: { base64?: string; nome?: string; tipo?: string }, nom
 }
 
 async function lerArquivo(f: File) {
-  if (f.size > 30 * 1024 * 1024) throw new Error("O Compras.gov.br aceita arquivos de até 30 MB.");
-  if (f.name.length > 150) throw new Error("O nome do arquivo pode ter até 150 caracteres.");
+  if (f.size > 30 * 1024 * 1024) throw new Error(`"${f.name}" passa de 30 MB: o Compras.gov.br aceita arquivos de até 30 MB.`);
   const buf = new Uint8Array(await f.arrayBuffer());
   let s = "";
   for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode(...buf.subarray(i, i + 32768));
-  return { nome: f.name, tipo: f.type || "application/octet-stream", base64: btoa(s) };
+  // O seletor de arquivos do Compras.gov.br recusa nomes com acentos e caracteres especiais: vai com o nome limpo.
+  return { nome: nomeParaCompras(f.name), tipo: f.type || "application/octet-stream", base64: btoa(s) };
 }
 
 const dataHora = (s: string) => {
@@ -899,6 +901,123 @@ export function textoErroAnexo(mensagem: string) {
   return `Não consegui abrir este anexo agora. O Compras.gov.br respondeu: “${mensagem}”.`;
 }
 
+type ArquivoQuadro = { id: number; nome: string; categoria: string | null; tamanho?: number | null; tipo_mime?: string | null };
+
+/** Escolhe arquivos que já estão na licitação do quadro (a proposta gerada, o .zip dos documentos de habilitação...)
+ *  e envia ao Compras.gov.br como anexos do item, um de cada vez. */
+function ArquivosDaLicitacao({
+  chave,
+  numeroItem,
+  enviar,
+  aoTerminar,
+  aoFechar,
+}: {
+  chave: string;
+  numeroItem: number | string;
+  enviar: (arquivo: { nome: string; tipo: string; base64: string }) => Promise<void>;
+  aoTerminar: () => void;
+  aoFechar: () => void;
+}) {
+  const [estado, setEstado] = useState<{ carregando: boolean; erro: string; arquivos: ArquivoQuadro[]; licitacao: number | null }>({ carregando: true, erro: "", arquivos: [], licitacao: null });
+  const [marcados, setMarcados] = useState<Set<number>>(new Set());
+  const [enviando, setEnviando] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const id = await licitacaoDaCompra(chave);
+      if (!id) throw new Error("Esta compra não está no quadro de licitações (mesma UASG, número e ano). Adicione a licitação ao quadro para usar os arquivos dela.");
+      const ficha = await api<{ arquivos: ArquivoQuadro[] }>(`/licitacoes/${id}`);
+      // Proposta e Habilitação primeiro (o que costuma ir nos anexos), depois o resto; o edital por último.
+      const ordem = (a: ArquivoQuadro) => (a.categoria === "Proposta" ? 0 : a.categoria === "Habilitação" ? 1 : a.categoria === "Edital" ? 3 : 2);
+      const arquivos = [...(ficha.arquivos ?? [])].sort((a, b) => ordem(a) - ordem(b) || a.nome.localeCompare(b.nome, "pt-BR"));
+      if (vivo) setEstado({ carregando: false, erro: "", arquivos, licitacao: id });
+    })().catch((e) => vivo && setEstado({ carregando: false, erro: mensagemDeErro(e), arquivos: [], licitacao: null }));
+    return () => {
+      vivo = false;
+    };
+  }, [chave]);
+  const alternar = (id: number) =>
+    setMarcados((m) => {
+      const n = new Set(m);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  async function enviarMarcados() {
+    const lista = estado.arquivos.filter((a) => marcados.has(a.id));
+    if (!lista.length) return;
+    if (!window.confirm(`Enviar ${lista.length} arquivo(s) ao Compras.gov.br como anexos do item ${numeroItem}?\n\n${lista.map((a) => `• ${nomeParaCompras(a.nome)}`).join("\n")}`)) return;
+    let feitos = 0;
+    try {
+      for (const a of lista) {
+        setEnviando(`Enviando ${feitos + 1} de ${lista.length}: ${a.nome}`);
+        const r = await fetch(`/api/arquivos/${a.id}?baixar=1`, { credentials: "same-origin" });
+        if (!r.ok) throw new Error(`Não consegui abrir "${a.nome}" na licitação (${r.status}).`);
+        const blob = await r.blob();
+        await enviar(await lerArquivo(new File([blob], a.nome, { type: a.tipo_mime || blob.type || "application/octet-stream" })));
+        feitos++;
+      }
+      avisar(`${feitos} arquivo(s) enviados ao Compras.gov.br. Confira a lista e, quando terminar, clique em Encerrar envio de anexos.`);
+      aoTerminar();
+      aoFechar();
+    } catch (e) {
+      avisar(`${feitos ? `${feitos} enviado(s); ` : ""}${mensagemDeErro(e)}`, "erro");
+      if (feitos) aoTerminar();
+    } finally {
+      setEnviando("");
+    }
+  }
+  return (
+    <div className="arquivos-da-licitacao">
+      <div className="arquivos-da-licitacao-topo">
+        <strong>Arquivos da licitação</strong>
+        <button type="button" className="botao-link" onClick={aoFechar} disabled={!!enviando}>
+          Fechar
+        </button>
+      </div>
+      {estado.carregando ? (
+        <p className="texto-fraco pequeno">
+          <Loader2 className="girando" size={14} /> Buscando os arquivos da licitação…
+        </p>
+      ) : estado.erro ? (
+        <p className="alerta erro pequeno">{estado.erro}</p>
+      ) : !estado.arquivos.length ? (
+        <p className="texto-fraco pequeno">A licitação não tem arquivos. Gere a proposta ou junte os documentos de habilitação na aba Arquivos dela.</p>
+      ) : (
+        <>
+          <ul>
+            {estado.arquivos.map((a) => {
+              const limpo = nomeParaCompras(a.nome);
+              return (
+                <li key={a.id}>
+                  <label>
+                    <input type="checkbox" checked={marcados.has(a.id)} onChange={() => alternar(a.id)} disabled={!!enviando} />
+                    <span>
+                      {a.nome}
+                      {a.categoria && <span className="selo-categoria-anexo">{a.categoria}</span>}
+                      {limpo !== a.nome && <small className="texto-fraco"> vai como “{limpo}”</small>}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="linha-acoes">
+            <button type="button" className="botao acento pequeno" disabled={!marcados.size || !!enviando} onClick={enviarMarcados}>
+              {enviando ? <Loader2 className="girando" /> : <FileUp />} {enviando || `Enviar ${marcados.size || ""} selecionado(s)`}
+            </button>
+            {estado.licitacao && (
+              <a className="botao-link pequeno" href={`/licitacoes/${estado.licitacao}`} target="_blank" rel="noreferrer">
+                Abrir a licitação
+              </a>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function MeusAnexos({ compra, item, cnpj, convocado }: { compra: CompraAcomp; item: ItemAcomp; cnpj: string; convocado: boolean }) {
   const caminho = `${FE}/v1/compras/${compra.chave}/itens/${item.numero}/participacao/${cnpj}/anexos`;
   const carga = useCarga(
@@ -916,10 +1035,38 @@ function MeusAnexos({ compra, item, cnpj, convocado }: { compra: CompraAcomp; it
     `meus-anexos:${caminho}`,
   );
   const [ciente, setCiente] = useState(false);
+  const [encerrando, setEncerrando] = useState(false);
+  const [encerrado, setEncerrado] = useState(false);
+  const [escolhendo, setEscolhendo] = useState(false);
+  const enviarAnexo = async (arquivo: { nome: string; tipo: string; base64: string }) => {
+    await pedir({ metodo: "POST", caminho, arquivo });
+  };
+  // "Encerrar envio de anexos", como o botão da tela oficial: avisa o pregoeiro que você terminou (depois disso os
+  // anexos não podem mais ser trocados nesta convocação).
+  async function encerrarEnvio() {
+    const qtd = (carga.dados ?? []).length;
+    const pergunta = qtd
+      ? `Encerrar o envio de anexos do item ${item.numero}?\n\nO pregoeiro é avisado de que você terminou e os anexos desta convocação não podem mais ser trocados.`
+      : "Deseja encerrar o envio de anexos sem adicionar nenhum arquivo?";
+    if (!window.confirm(pergunta)) return;
+    setEncerrando(true);
+    try {
+      await pedir({ metodo: "PUT", caminho: `${FE}/v1/compras/${compra.chave}/itens/${item.numero}/participacoes/convocacoes-anexos/situacoes` });
+      setEncerrado(true);
+      avisar("Envio de anexos encerrado: o pregoeiro foi avisado no Compras.gov.br.");
+      carga.recarregar();
+    } catch (e) {
+      avisar(mensagemDeErro(e), "erro");
+    } finally {
+      setEncerrando(false);
+    }
+  }
   if (!cnpj) return <p className="texto-fraco">Entre no Compras.gov.br para ver os seus anexos.</p>;
   return (
     <>
-      {convocado ? (
+      {convocado && encerrado ? (
+        <p className="texto-verde pequeno">Envio de anexos encerrado neste item: o pregoeiro foi avisado.</p>
+      ) : convocado ? (
         <div className="termo-anexos">
           <p>É necessário o registro de ciência sobre o acesso irrestrito às informações para iniciar o envio de anexo.</p>
           <p>
@@ -935,12 +1082,30 @@ function MeusAnexos({ compra, item, cnpj, convocado }: { compra: CompraAcomp; it
               desativado={!ciente}
               confirmar={(n) => `Enviar "${n}" ao Compras.gov.br como anexo do item ${item.numero}?`}
               enviar={async (arquivo) => {
-                await pedir({ metodo: "POST", caminho, arquivo });
+                await enviarAnexo(arquivo);
                 carga.recarregar();
               }}
             />
+            <button type="button" className="botao secundario pequeno" disabled={!ciente} onClick={() => setEscolhendo(true)} title={ciente ? "" : "Marque Ciente para enviar"}>
+              <FolderOpen /> Escolher dos arquivos da licitação
+            </button>
             <span className="texto-fraco pequeno">PDF, DOC, XLS, ZIP e outros, até 30 MB cada.</span>
           </div>
+          <div className="linha-acoes encerrar-anexos">
+            <button type="button" className="botao acento" disabled={encerrando} onClick={encerrarEnvio}>
+              {encerrando ? <Loader2 className="girando" /> : <Send />} Encerrar envio de anexos
+            </button>
+            <span className="texto-fraco pequeno">Depois de anexar tudo, encerre o envio: é assim que o pregoeiro fica sabendo que você terminou.</span>
+          </div>
+          {escolhendo && (
+            <ArquivosDaLicitacao
+              chave={compra.chave}
+              numeroItem={item.numero}
+              enviar={enviarAnexo}
+              aoTerminar={() => carga.recarregar()}
+              aoFechar={() => setEscolhendo(false)}
+            />
+          )}
         </div>
       ) : (
         <p className="texto-fraco pequeno">O envio de anexos só fica liberado quando o pregoeiro convoca você neste item.</p>
