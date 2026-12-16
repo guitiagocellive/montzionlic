@@ -17,12 +17,14 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"structs"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -153,6 +155,13 @@ func prepararFilaPrincipal() error {
 		return 0
 	})
 	return nil
+}
+
+// recuperar: erro no Go dentro de um método chamado pelo Mac vira uma linha no registro em vez de derrubar o Montzion.
+func recuperar(onde string) {
+	if r := recover(); r != nil {
+		registrarLog("janela do Mac: erro em %s: %v", onde, r)
+	}
 }
 
 func protegido(onde string, f func()) {
@@ -722,20 +731,27 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 	metodos := []objc.MethodDef{
 		// Aplicativo
 		{Cmd: sel("applicationDidFinishLaunching:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			defer recuperar("delegado")
 			protegido("abertura", a.aoAbrir)
 		}},
 		{Cmd: sel("applicationShouldHandleReopen:hasVisibleWindows:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID, _ bool) bool {
+			defer recuperar("delegado")
 			if j := a.doTipo("plataforma"); j != nil {
 				mostrarJanelaMac(j.janela)
 			}
 			return true
 		}},
-		{Cmd: sel("applicationShouldTerminateAfterLastWindowClosed:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) bool { return false }},
+		{Cmd: sel("applicationShouldTerminateAfterLastWindowClosed:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) bool {
+			defer recuperar("delegado")
+			return false
+		}},
 		{Cmd: sel("applicationWillTerminate:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			defer recuperar("delegado")
 			_ = os.Remove(marcaNativo()) // fechou direito (não conta como queda)
 			registrarLog("Montzion fechado")
 		}},
 		{Cmd: sel("application:openURLs:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID, urls objc.ID) {
+			defer recuperar("delegado")
 			n := objc.Send[uint](urls, sel("count"))
 			for i := uint(0); i < n; i++ {
 				link := enderecoDe(urls.Send(sel("objectAtIndex:"), i))
@@ -752,19 +768,23 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		// Menus
 		{Cmd: sel("recarregar:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			defer recuperar("delegado")
 			chave := classe("NSApplication").Send(sel("sharedApplication")).Send(sel("keyWindow"))
 			if j := a.daJanela(chave); j != nil {
 				j.web.Send(sel("reload"))
 			}
 		}},
 		{Cmd: sel("mostrarCompras:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			defer recuperar("delegado")
 			go a.abrirCompras()
 		}},
 		{Cmd: sel("copiarDiagnostico:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			defer recuperar("delegado")
 			go a.copiarDiagnostico("pedido pelo menu Ajuda")
 		}},
 		// Janelas
 		{Cmd: sel("windowShouldClose:"), Fn: func(_ objc.ID, _ objc.SEL, w objc.ID) bool {
+			defer recuperar("delegado")
 			if j := a.daJanela(w); j != nil && j.tipo == "compras" {
 				w.Send(sel("orderOut:"), objc.ID(0)) // fecha só da tela: a sessão continua para o robô
 				return false
@@ -772,6 +792,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			return true
 		}},
 		{Cmd: sel("windowWillClose:"), Fn: func(_ objc.ID, _ objc.SEL, aviso objc.ID) {
+			defer recuperar("delegado")
 			j := a.daJanela(aviso.Send(sel("object")))
 			if j == nil {
 				return
@@ -785,6 +806,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		// Navegação
 		{Cmd: sel("webView:decidePolicyForNavigationAction:decisionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, web, acao, bloco objc.ID) {
+			defer recuperar("delegado")
 			politica := uintptr(1) // permitir
 			defer func() { chamarBloco(bloco, politica) }()
 			endereco := enderecoDe(acao.Send(sel("request")).Send(sel("URL")))
@@ -801,6 +823,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			}
 		}},
 		{Cmd: sel("webView:decidePolicyForNavigationResponse:decisionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID, resposta, bloco objc.ID) {
+			defer recuperar("delegado")
 			politica := uintptr(1)
 			defer func() { chamarBloco(bloco, politica) }()
 			if !a.baixarOK {
@@ -817,13 +840,19 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			}
 		}},
 		{Cmd: sel("webView:navigationAction:didBecomeDownload:"), Fn: func(self objc.ID, _ objc.SEL, _, _, download objc.ID) {
+			defer recuperar("delegado")
 			download.Send(sel("setDelegate:"), self)
 		}},
 		{Cmd: sel("webView:navigationResponse:didBecomeDownload:"), Fn: func(self objc.ID, _ objc.SEL, _, _, download objc.ID) {
+			defer recuperar("delegado")
 			download.Send(sel("setDelegate:"), self)
 		}},
-		{Cmd: sel("webView:didCommitNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, _, _ objc.ID) { a.verEnderecos() }},
+		{Cmd: sel("webView:didCommitNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, _, _ objc.ID) {
+			defer recuperar("delegado")
+			a.verEnderecos()
+		}},
 		{Cmd: sel("webView:didFinishNavigation:"), Fn: func(_ objc.ID, _ objc.SEL, web, _ objc.ID) {
+			defer recuperar("delegado")
 			a.verEnderecos()
 			if j := a.daWeb(web); j != nil {
 				a.mu.Lock()
@@ -832,9 +861,11 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			}
 		}},
 		{Cmd: sel("webView:didFailProvisionalNavigation:withError:"), Fn: func(_ objc.ID, _ objc.SEL, web, _, erro objc.ID) {
+			defer recuperar("delegado")
 			a.falhouNavegacao(web, erro)
 		}},
 		{Cmd: sel("webView:didReceiveAuthenticationChallenge:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, desafio, bloco objc.ID) {
+			defer recuperar("delegado")
 			defer func() {
 				if r := recover(); r != nil {
 					registrarLog("certificado: erro %v; seguindo o padrão do sistema", r)
@@ -844,14 +875,17 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			a.desafioCertificado(desafio, bloco)
 		}},
 		{Cmd: sel("webViewWebContentProcessDidTerminate:"), Fn: func(_ objc.ID, _ objc.SEL, web objc.ID) {
+			defer recuperar("delegado")
 			registrarLog("janela do Mac: a página parou (processo do WebKit); recarregando")
 			web.Send(sel("reload"))
 		}},
 		// Interface
 		{Cmd: sel("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"), Fn: func(_ objc.ID, _ objc.SEL, web, conf, acao, _ objc.ID) objc.ID {
+			defer recuperar("delegado")
 			return a.janelaNova(web, conf, acao)
 		}},
 		{Cmd: sel("webViewDidClose:"), Fn: func(_ objc.ID, _ objc.SEL, web objc.ID) {
+			defer recuperar("delegado")
 			if j := a.daWeb(web); j != nil {
 				if j.tipo == "popup" {
 					j.janela.Send(sel("close"))
@@ -861,13 +895,16 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			}
 		}},
 		{Cmd: sel("webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, msg, _, bloco objc.ID) {
+			defer recuperar("delegado")
 			caixaAlerta(textoGo(msg), "OK")
 			chamarBloco(bloco)
 		}},
 		{Cmd: sel("webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, msg, _, bloco objc.ID) {
+			defer recuperar("delegado")
 			chamarBloco(bloco, simNao(caixaAlerta(textoGo(msg), "OK", "Cancelar") == 1000))
 		}},
 		{Cmd: sel("webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, pergunta, padrao, _, bloco objc.ID) {
+			defer recuperar("delegado")
 			if t, ok := caixaTexto(textoGo(pergunta), textoGo(padrao)); ok {
 				chamarBloco(bloco, uintptr(nsTexto(t)))
 			} else {
@@ -875,6 +912,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			}
 		}},
 		{Cmd: sel("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, params, _, bloco objc.ID) {
+			defer recuperar("delegado")
 			painel := classe("NSOpenPanel").Send(sel("openPanel"))
 			painel.Send(sel("setCanChooseFiles:"), true)
 			painel.Send(sel("setAllowsMultipleSelection:"), objc.Send[bool](params, sel("allowsMultipleSelection")))
@@ -889,6 +927,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		// Mensagens das páginas (função do robô e rede)
 		{Cmd: sel("userContentController:didReceiveScriptMessage:"), Fn: func(_ objc.ID, _ objc.SEL, _, msg objc.ID) {
+			defer recuperar("delegado")
 			j := a.daWeb(msg.Send(sel("webView")))
 			if j == nil {
 				return
@@ -904,6 +943,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		// Downloads
 		{Cmd: sel("download:decideDestinationUsingResponse:suggestedFilename:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, download, _, nome, bloco objc.ID) {
+			defer recuperar("delegado")
 			home, _ := os.UserHomeDir()
 			destino := nomeLivre(filepath.Join(home, "Downloads"), textoGo(nome))
 			a.mu.Lock()
@@ -912,6 +952,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			chamarBloco(bloco, uintptr(classe("NSURL").Send(sel("fileURLWithPath:"), nsTexto(destino))))
 		}},
 		{Cmd: sel("downloadDidFinish:"), Fn: func(_ objc.ID, _ objc.SEL, download objc.ID) {
+			defer recuperar("delegado")
 			a.mu.Lock()
 			destino := a.downloads[download]
 			delete(a.downloads, download)
@@ -924,6 +965,7 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			classe("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("activateFileViewerSelectingURLs:"), lista)
 		}},
 		{Cmd: sel("download:didFailWithError:resumeData:"), Fn: func(_ objc.ID, _ objc.SEL, download, erro, _ objc.ID) {
+			defer recuperar("delegado")
 			a.mu.Lock()
 			delete(a.downloads, download)
 			a.mu.Unlock()
@@ -1149,6 +1191,65 @@ func quedasRecentes() int {
 	return len(lista)
 }
 
+// errosMac: onde vão as mensagens de erro do processo (a do Go quando ele cai e as do sistema), para o diagnóstico.
+func errosMac() string { return filepath.Join(pastaInstalacao(), "erros-mac.log") }
+
+// guardarErrosDoProcesso manda a saída de erros do processo para errosMac (se o Montzion cair, o motivo fica lá).
+func guardarErrosDoProcesso() {
+	modo := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if st, err := os.Stat(errosMac()); err == nil && st.Size() > 2<<20 {
+		modo = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	}
+	f, err := os.OpenFile(errosMac(), modo, 0o644)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, "\n=== Montzion %s aberto em %s ===\n", versao, time.Now().Format("02/01 15:04:05"))
+	_ = syscall.Dup2(int(f.Fd()), 2)
+	os.Stderr = f
+}
+
+var excecaoObjC uintptr
+
+// registrarExcecoesObjC: erro do próprio Mac (exceção do Objective-C) que derrubaria o Montzion fica no registro, com o
+// motivo e onde aconteceu.
+func registrarExcecoesObjC() {
+	lib, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_GLOBAL|purego.RTLD_NOW)
+	if err != nil {
+		return
+	}
+	var definir func(uintptr)
+	purego.RegisterLibFunc(&definir, lib, "NSSetUncaughtExceptionHandler")
+	excecaoObjC = purego.NewCallback(func(exc uintptr) uintptr {
+		e := objc.ID(exc)
+		pilha := textoGo(e.Send(sel("callStackSymbols")))
+		if len(pilha) > 3000 {
+			pilha = pilha[:3000]
+		}
+		registrarLog("janela do Mac: erro do sistema %s: %s | %s", textoGo(e.Send(sel("name"))), textoGo(e.Send(sel("reason"))), strings.ReplaceAll(pilha, "\n", " / "))
+		return 0
+	})
+	definir(excecaoObjC)
+}
+
+// avisarQueda: o Montzion fechou sozinho da última vez. Uma caixa do Mac (antes da janela) oferece copiar o
+// diagnóstico, que traz o motivo técnico da queda.
+func avisarQueda(n int) {
+	vezes := "da última vez"
+	if n > 1 {
+		vezes = fmt.Sprintf("%d vezes na última hora", n)
+	}
+	if dialogo("O Montzion fechou sozinho "+vezes+".\n\nCopie o diagnóstico e mande para o suporte: ele mostra o motivo (sem senhas, tokens nem CPF/CNPJ). O Montzion vai abrir de novo.", "", "Abrir sem copiar", "Copiar diagnóstico") != "Copiar diagnóstico" {
+		return
+	}
+	diag := diagnosticoMac(fmt.Sprintf("o Montzion fechou sozinho (%d vez(es) na última hora)", n))
+	copiar := exec.Command("/usr/bin/pbcopy")
+	copiar.Stdin = strings.NewReader(diag)
+	_ = copiar.Run()
+	_ = os.WriteFile(filepath.Join(pastaInstalacao(), "diagnostico-abertura.txt"), []byte(diag), 0o644)
+	dialogo("Diagnóstico copiado. Cole na conversa com o suporte (Cmd+V).", "", "OK")
+}
+
 // rodarNativo abre o Montzion com as janelas do Mac. Volta com erro antes de abrir se o macOS não tiver o necessário
 // (aí o Montzion segue pelo modo antigo, com o Chrome).
 func rodarNativo(caminho string, trava net.Listener) error {
@@ -1164,9 +1265,13 @@ func rodarNativo(caminho string, trava net.Listener) error {
 	if !objc.Send[bool](classe("WKWebView"), sel("instancesRespondToSelector:"), sel("callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:")) {
 		return errors.New("o WebKit deste Mac é antigo (precisa do macOS 11)")
 	}
-	if n := quedasRecentes(); n >= 2 {
-		return fmt.Errorf("a janela do Mac fechou sozinha %d vezes na última hora", n)
+	if n := quedasRecentes(); n > 0 {
+		// Fechou sozinho da última vez: oferece o diagnóstico (com o motivo técnico da queda) antes de abrir de novo.
+		// Continua com a janela do Mac (não volta para o navegador).
+		avisarQueda(n)
 	}
+	guardarErrosDoProcesso()
+	registrarExcecoesObjC()
 	if err := prepararFilaPrincipal(); err != nil {
 		return fmt.Errorf("fila principal: %w", err)
 	}

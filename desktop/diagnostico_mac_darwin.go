@@ -91,6 +91,7 @@ func diagnosticoMac(motivo string) string {
 			fmt.Fprintf(&b, "  %s\n", strings.TrimSpace(l))
 		}
 	}
+	fmt.Fprintf(&b, "\n== Erros da janela do Mac (queda) ==\n%s\n", ultimasLinhas(filepath.Join(pastaInstalacao(), "erros-mac.log"), 60))
 	fmt.Fprintf(&b, "\n== Erros do navegador ==\n%s\n", ultimasLinhas(filepath.Join(pastaInstalacao(), "navegador-erros.log"), 12))
 	fmt.Fprintf(&b, "\n== Registro ==\n%s\n", ultimasLinhas(filepath.Join(pastaInstalacao(), "montzion.log"), 70))
 	t := b.String()

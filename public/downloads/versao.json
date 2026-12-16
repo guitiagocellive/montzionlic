@@ -1,13 +1,13 @@
 {
-  "versao": "3.1.68",
+  "versao": "3.1.69",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: se o Montzion fechar sozinho, ele abre de novo na janela do Mac (não volta mais para o Google Chrome) e, ao abrir, oferece \"Copiar diagnóstico\" com o motivo da queda.",
     "Mac: botão \"Copiar diagnóstico\" na tela de erro \"A página não carregou\" e no menu Ajuda do Montzion (funciona mesmo sem a plataforma abrir).",
     "Mac: login do gov.br com certificado digital — o Montzion mostra a janela do Mac para escolher o certificado (A1 no Acesso às Chaves ou A3 no token), como o Safari. Antes aparecia \"A TLS error caused the secure connection to fail\".",
-    "Mac: corrigido \"A TLS error caused the secure connection to fail\" — os sites do governo com criptografia mais antiga abrem como no Safari. A página de erro passa a mostrar qual site não carregou.",
-    "Mac: o Montzion agora é um aplicativo do próprio Mac, sem Google Chrome: janela própria com o motor do sistema (o mesmo do Safari), um ícone só no Dock, menus (copiar, colar, recarregar) e a janela do gov.br dentro dele. Não baixa mais navegador nenhum."
+    "Mac: corrigido \"A TLS error caused the secure connection to fail\" — os sites do governo com criptografia mais antiga abrem como no Safari. A página de erro passa a mostrar qual site não carregou."
   ],
-  "mac": "3.1.68",
-  "windowsSha256": "1ca8581a87c1ac799114d55339b09db45f8e55b1753e78f4827f8dddee1ecfaa",
-  "macSha256": "dbdf825170bd8a83efd5b09495c92cea167d77569f4fae51296455af0e34eb3b"
+  "mac": "3.1.69",
+  "windowsSha256": "6f069b990fa1b2c6d7ef9df0d4b9e5abc7cc268dbca03871a2bc475cd96261d9",
+  "macSha256": "4958e4263ad8992960ed24ad9de6760382deab6271fce36359d7266bb2e0e3e1"
 }

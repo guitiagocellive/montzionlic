@@ -58,12 +58,19 @@ func identidadesDoMac() objc.ID {
 		return lista
 	}
 	buscar := func(token bool) {
+		// Uma constante que faltar no sistema derrubaria o Montzion (objeto vazio num dicionário): confere antes.
+		for _, k := range []string{"kSecClassIdentity", "kSecClass", "kSecReturnRef", "kSecMatchLimitAll", "kSecMatchLimit"} {
+			if constanteSec(k) == 0 {
+				registrarLog("certificado: constante %s indisponível", k)
+				return
+			}
+		}
 		q := classe("NSMutableDictionary").Send(sel("dictionary"))
 		q.Send(sel("setObject:forKey:"), constanteSec("kSecClassIdentity"), constanteSec("kSecClass"))
 		q.Send(sel("setObject:forKey:"), classe("NSNumber").Send(sel("numberWithBool:"), true), constanteSec("kSecReturnRef"))
 		q.Send(sel("setObject:forKey:"), constanteSec("kSecMatchLimitAll"), constanteSec("kSecMatchLimit"))
 		if token {
-			if grupo := constanteSec("kSecAttrAccessGroupToken"); grupo != 0 {
+			if grupo := constanteSec("kSecAttrAccessGroupToken"); grupo != 0 && constanteSec("kSecAttrAccessGroup") != 0 {
 				q.Send(sel("setObject:forKey:"), grupo, constanteSec("kSecAttrAccessGroup"))
 			} else {
 				return

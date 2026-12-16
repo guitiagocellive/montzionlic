@@ -87,10 +87,6 @@ func main() {
 			return
 		}
 		registrarLog("janela própria do Mac indisponível (%v); usando o modo navegador", errNativo)
-		if strings.Contains(errNativo.Error(), "fechou sozinha") {
-			// A janela nova está caindo neste Mac: mostra o diagnóstico (para o suporte corrigir) e segue pelo modo antigo.
-			falhaAoAbrir(errNativo.Error(), caminho)
-		}
 	}
 	eu, err := os.Executable()
 	if err != nil {
