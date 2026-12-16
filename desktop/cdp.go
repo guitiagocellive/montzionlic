@@ -28,8 +28,17 @@ type mensagemCDP struct {
 	} `json:"error,omitempty"`
 }
 
+// transporteCDP: por onde as mensagens do protocolo passam. No Windows (WebView2) e no modo navegador é o
+// WebSocket da porta de controle; no Mac (WebKit, sem porta de controle) é o emulador em cdp_nativo.go, que
+// atende os mesmos comandos com as janelas nativas.
+type transporteCDP interface {
+	Enviar([]byte) error
+	Receber() ([]byte, error)
+	Fechar()
+}
+
 type clienteCDP struct {
-	ws       *conexaoWS
+	ws       transporteCDP
 	seq      int64
 	mu       sync.Mutex
 	pendente map[int64]chan mensagemCDP
@@ -104,9 +113,13 @@ func conectarCDP(endereco string) (*clienteCDP, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &clienteCDP{ws: ws, pendente: map[int64]chan mensagemCDP{}, Eventos: make(chan mensagemCDP, 4096), Fechado: make(chan struct{})}
+	return novoClienteCDP(ws), nil
+}
+
+func novoClienteCDP(t transporteCDP) *clienteCDP {
+	c := &clienteCDP{ws: t, pendente: map[int64]chan mensagemCDP{}, Eventos: make(chan mensagemCDP, 4096), Fechado: make(chan struct{})}
 	go c.ler()
-	return c, nil
+	return c
 }
 
 func (c *clienteCDP) ler() {
