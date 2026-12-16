@@ -22,6 +22,8 @@ interface Props<T extends CardBase> {
   aoMenu?: (card: T, x: number, y: number) => void;
   /** Colunas sem cards viram uma faixa estreita (abrem enquanto um card é arrastado, para dar onde soltar). */
   recolherVazias?: boolean;
+  /** Formato clássico: colunas de largura fixa, uma ao lado da outra, com rolagem para o lado (usado no Mac). */
+  classico?: boolean;
 }
 
 /** Quadro em colunas com arrastar e soltar (estilo ClickUp). */
@@ -36,6 +38,7 @@ export function Kanban<T extends CardBase>({
   somenteLeitura = false,
   aoMenu,
   recolherVazias = false,
+  classico = false,
 }: Props<T>) {
   const segurou = useRef(false);
   const toque = useRef({ x: 0, y: 0 });
@@ -90,7 +93,7 @@ export function Kanban<T extends CardBase>({
   }
 
   return (
-    <div className="kanban">
+    <div className={classico ? "kanban classico" : "kanban"}>
       {etapas.map((etapa) => {
         const lista = porEtapa(etapa.chave);
         const recolhida = recolherVazias && lista.length === 0 && arrastando == null;

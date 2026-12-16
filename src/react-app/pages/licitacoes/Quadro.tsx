@@ -33,6 +33,7 @@ import { api, mensagemDeErro } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { Alerta, Campo } from "../../components/Formulario";
 import { Kanban } from "../../components/Kanban";
+import { noMac } from "../../robo/ponte";
 import { type ItemMenu, MenuContexto } from "../../components/MenuContexto";
 import { ponte, temPonte } from "../../robo/ponte";
 import { avisosDe, type CompraAcomp, montarCompras } from "../../../shared/acompanhamento";
@@ -90,6 +91,7 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
 
   // Filtros rápidos (só mudam o que aparece; ficam guardados neste navegador).
   const [fq, setFq] = useState<FiltrosQuadro>(lerFiltrosQuadro);
+  const quadroClassico = useMemo(noMac, []);
   const mudarFq = (novo: Partial<FiltrosQuadro>) =>
     setFq((atual) => {
       const f = { ...atual, ...novo };
@@ -497,7 +499,9 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
             }}
             renderCard={(l) => <CardLicitacao l={l} hoje={hoje} mudou={mudouHoje[l.id]} aoMover={editar ? (etapa) => mover(l, etapa, 0) : undefined} />}
             aoMenu={(l, x, y) => setMenu({ l, x, y })}
-            recolherVazias
+            // No Mac, o formato antigo do quadro: colunas de largura fixa e todas abertas, com rolagem para o lado.
+            recolherVazias={!quadroClassico}
+            classico={quadroClassico}
           />
           <LicitacoesApagadas
             podeRestaurar={usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao")}

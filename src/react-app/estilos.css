@@ -17102,3 +17102,17 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
 .atualizar-app-acoes a.texto-fraco {
   text-decoration: underline;
 }
+
+/* Quadro no formato clássico (Mac): colunas de 290 px, todas abertas, lado a lado com rolagem para o lado */
+.kanban.classico .coluna {
+  flex: 0 0 290px;
+  min-width: 0;
+  max-width: none;
+  max-height: calc(100vh - 240px);
+}
+@media (max-width: 900px) {
+  .kanban.classico .coluna {
+    flex: 0 0 290px;
+    max-width: none;
+  }
+}

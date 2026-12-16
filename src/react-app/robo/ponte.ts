@@ -34,6 +34,9 @@ function instalarResposta() {
 /** Está dentro do aplicativo Montzion (janela própria), mesmo que o robô ainda esteja ligando. */
 export const noAplicativo = () => typeof window !== "undefined" && !!window.montzionApp;
 
+/** Computador Mac (não iPhone/iPad). */
+export const noMac = () => typeof navigator !== "undefined" && /Macintosh|Mac OS X/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+
 /** Computador (Mac ou Windows), não celular/tablet. */
 export const noComputador = () =>
   typeof navigator !== "undefined" && /Macintosh|Mac OS X|Windows/i.test(navigator.userAgent) && !/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
