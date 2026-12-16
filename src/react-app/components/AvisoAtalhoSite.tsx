@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import { noAtalhoDoSite } from "../robo/ponte";
+import { BotaoDiagnosticoAbertura } from "./DiagnosticoAbertura";
 
 /**
  * Aviso quando a plataforma está aberta pelo atalho do site (instalado pelo Chrome/Edge) e não pelo aplicativo
@@ -34,6 +35,11 @@ export function AvisoAtalhoSite() {
           </li>
         )}
       </ol>
+      <p className="texto-suave pequeno">
+        Abriu esta janela clicando no Montzion da pasta Aplicativos? Então o aplicativo não conseguiu abrir a janela dele: copie o diagnóstico e
+        mande para o suporte.
+      </p>
+      <BotaoDiagnosticoAbertura />
     </section>
   );
 }
