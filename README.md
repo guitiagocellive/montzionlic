@@ -392,6 +392,17 @@ Montzion (`plutil`, `app.icns`, sem os `InfoPlist.strings` traduzidos), assina d
 testa (abre escondido e roda uma página) antes de usar. Fica em `NavegadorApp.noindex` (fora do Spotlight), com
 perfil `PerfilMontzion`. Até ficar pronto, ou se falhar (macOS 12 ou mais antigo, sem internet), segue com o
 Chrome/Edge instalado. Subir `versaoNavegadorProprio` de tempos em tempos: a nova é baixada por trás.
+Desde a 3.1.59 ele abre com `--test-type=gpu` (única forma de tirar a faixa "Chrome for Testing…") e, desde a 3.1.60,
+o programa principal do pacote é o script `montzion-abrir`: o ícone fixado no Dock abre o Montzion.app em vez de uma
+janela comum do navegador.
+
+**Instalação e atualização (3.1.61):** `build_mac.sh` gera também `Montzion-Mac.dmg` (ISO 9660 com Rock Ridge, feito
+com `xorrisofs`: Montzion.app + atalho "Aplicativos"). `build.sh` e `build_mac.sh` gravam o SHA-256 dos downloads em
+`versao.json` (`windowsSha256`, `macSha256`, via `hash_versao.py`). O botão **Atualizar agora** (Configurações ›
+Aplicativo) chama `atualizarApp` na ponte (`desktop/atualizar_app.go`): baixa o arquivo, confere o SHA-256 e troca a
+versão — no Mac, descompacta ao lado do Montzion.app, confere versão e `codesign --verify`, troca as pastas, apaga a
+antiga e reabre; no Windows, roda o instalador baixado (ele fecha, instala e reabre). Baixado pelo próprio aplicativo,
+o arquivo não ganha a marca de quarentena: a versão nova abre sem pedir a liberação de novo.
 
 `desktop/main_darwin.go`: instala-se como qualquer aplicativo do Mac, arrastando para a pasta Aplicativos. Aberto de
 fora dela, explica isso ("Mostrar no Finder" abre Transferências e Aplicativos) ou abre assim mesmo. Ele não se copia

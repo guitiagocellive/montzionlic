@@ -1,11 +1,13 @@
 {
-  "versao": "3.1.60",
+  "versao": "3.1.61",
   "data": "2026-12-16",
   "novidades": [
+    "Botão \"Atualizar agora\" em Configurações › Aplicativo: o Montzion baixa a versão nova, confere, troca a antiga e abre de novo sozinho (Windows e Mac; vale para as próximas atualizações).",
+    "Mac: instalação pelo arquivo .dmg — dois cliques e arrastar o Montzion para a pasta Aplicativos.",
     "Mac: o ícone do Montzion fixado no Dock agora abre o aplicativo (janela própria, com o robô). Antes ele abria uma janela comum do navegador, com abas e barra de endereço, como se fosse o Google Chrome.",
-    "Mac: uma janela comum do navegador do Montzion que tenha ficado aberta é fechada, e o atalho do site instalado dentro dele (segundo \"Montzion\", sem o robô) é apagado.",
-    "Mac: a janela do Montzion não mostra mais a faixa \"Chrome for Testing é destinado apenas a testes automatizados\" — fica só a plataforma, sem cara de aba do Google.",
-    "Mac: ícone novo no estilo dos aplicativos do Mac (quadrado branco com a estrela), também no Dock."
+    "Mac: uma janela comum do navegador do Montzion que tenha ficado aberta é fechada, e o atalho do site instalado dentro dele (segundo \"Montzion\", sem o robô) é apagado."
   ],
-  "mac": "3.1.60"
+  "mac": "3.1.61",
+  "windowsSha256": "59c201444ef5e593122ba4a4a06c93fd62f3055cefa9ddd7fcf93d6ae7d106e7",
+  "macSha256": "df4ebd19c54b2eaec2c8f5ef6b0580c49088bfabde6dc8f9cd88fd03b8a38eed"
 }

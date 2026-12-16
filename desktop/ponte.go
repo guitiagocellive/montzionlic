@@ -699,6 +699,8 @@ func (p *ponte) atender(sessao, payload string) {
 		resposta = mapa{"ok": true}
 	case "diagnostico":
 		resposta = mapa{"texto": diagnostico(p.motor)}
+	case "atualizarApp":
+		resposta = atualizarAplicativo(p.cfg.Plataforma)
 	case "acompanhamento":
 		resposta = p.motor.Acompanhamento(pedido.Compra, pedido.Atualizar, pedido.Desde, pedido.Mais, pedido.Ate)
 	case "propostasColetadas":

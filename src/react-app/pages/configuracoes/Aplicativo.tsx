@@ -1,6 +1,6 @@
 import { Apple, CheckCircle2, Download, Loader2, MonitorDown, MonitorSmartphone, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
-import { noAplicativo, noComputador } from "../../robo/ponte";
+import { noAplicativo, noComputador, ponte, temPonte } from "../../robo/ponte";
 import { AvisoAtalhoSite } from "../../components/AvisoAtalhoSite";
 import { guardarEscolha, lerEscolha } from "../../robo/AbrirNoAplicativo";
 
@@ -9,6 +9,7 @@ type VersaoPublicada = { versao: string; data?: string; novidades?: string[]; ma
 
 const LINK_WINDOWS = "/downloads/Montzion-Instalador.exe";
 const LINK_MAC = "/downloads/Montzion-Mac.zip";
+const LINK_MAC_DMG = "/downloads/Montzion-Mac.dmg";
 
 /** Computador Mac (não iPhone/iPad). */
 const ehMac = () => /Macintosh|Mac OS X/i.test(navigator.userAgent) && !/iPhone|iPad|Mobile/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
@@ -35,7 +36,23 @@ const dataBr = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.s
 function AtualizacaoApp() {
   const atual = window.montzionApp?.versao ?? "";
   const mac = window.montzionApp?.sistema === "mac";
-  const [estado, setEstado] = useState<"" | "verificando" | "erro">("");
+  const [estado, setEstado] = useState<"" | "verificando" | "erro" | "atualizando" | "reiniciando">("");
+  const [erroAtualizar, setErroAtualizar] = useState("");
+  const podeAtualizarSozinho = temPonte() && compararVersoes(atual || "0", "3.1.61") >= 0;
+
+  async function atualizarAgora() {
+    if (!window.confirm("O Montzion vai baixar a versão nova, fechar e abrir de novo (menos de 1 minuto).\n\nSe houver disputa com o robô ligado, espere ela acabar. Atualizar agora?")) return;
+    setErroAtualizar("");
+    setEstado("atualizando");
+    try {
+      const r = await ponte.atualizarApp();
+      if (!r.ok) throw new Error("Não foi possível atualizar agora.");
+      setEstado("reiniciando");
+    } catch (e) {
+      setEstado("");
+      setErroAtualizar(e instanceof Error ? e.message : String(e));
+    }
+  }
   const [publicada, setPublicada] = useState<VersaoPublicada | null>(null);
 
   async function verificar() {
@@ -91,17 +108,37 @@ function AtualizacaoApp() {
               </ul>
             )}
             <p className="texto-fraco pequeno" style={{ margin: "6px 0 0" }}>
-              {mac
+              {podeAtualizarSozinho
+                ? "Clique em Atualizar agora: o Montzion baixa a versão nova, confere, troca a antiga e abre de novo sozinho (leva menos de 1 minuto)."
+                : mac
                 ? "Baixe, arraste o Montzion para a pasta Aplicativos escolhendo Substituir e abra de lá: a versão nova fecha esta janela e abre no lugar. O Mac pede a liberação em Privacidade e Segurança outra vez, como na instalação."
                 : "Baixe e abra o instalador: ele fecha esta janela do Montzion, instala a versão nova e abre de novo sozinho, sem perder configurações."}{" "}
               Se houver disputa com o robô ligado, atualize depois que ela acabar.
             </p>
           </div>
-          <a className="botao acento" href={mac ? `${LINK_MAC}?v=${versaoPublicada}` : LINK_WINDOWS} download={mac ? "Montzion-Mac.zip" : "Montzion-Instalador.exe"}>
-            <Download /> Baixar versão {versaoPublicada}
-          </a>
+          {podeAtualizarSozinho ? (
+            <div className="atualizar-app-acoes">
+              <button className="botao acento" onClick={atualizarAgora} disabled={estado === "atualizando" || estado === "reiniciando"}>
+                {estado === "atualizando" || estado === "reiniciando" ? <Loader2 className="girando" /> : <RefreshCw />}{" "}
+                {estado === "atualizando" ? "Baixando a versão nova…" : estado === "reiniciando" ? "Reiniciando o Montzion…" : `Atualizar agora para ${versaoPublicada}`}
+              </button>
+              <a className="texto-fraco pequeno" href={mac ? `${LINK_MAC_DMG}?v=${versaoPublicada}` : LINK_WINDOWS} download={mac ? "Montzion-Mac.dmg" : "Montzion-Instalador.exe"}>
+                ou baixar manualmente
+              </a>
+            </div>
+          ) : (
+            <a className="botao acento" href={mac ? `${LINK_MAC_DMG}?v=${versaoPublicada}` : LINK_WINDOWS} download={mac ? "Montzion-Mac.dmg" : "Montzion-Instalador.exe"}>
+              <Download /> Baixar versão {versaoPublicada}
+            </a>
+          )}
         </div>
       )}
+      {estado === "reiniciando" && (
+        <p className="aviso-versao ok">
+          <CheckCircle2 size={16} /> Versão nova instalada. O Montzion vai fechar e abrir de novo em alguns segundos{mac ? "" : " (o instalador termina sozinho)"}.
+        </p>
+      )}
+      {erroAtualizar && <p className="alerta erro">{erroAtualizar}</p>}
     </section>
   );
 }
@@ -277,9 +314,14 @@ function BaixarMac({ versao }: { versao: string }) {
             e com Intel. Versão {versao}.
           </p>
         </div>
-        <a className="botao acento" href={`${LINK_MAC}?v=${versao}`} download="Montzion-Mac.zip">
-          <Apple /> Baixar para Mac
-        </a>
+        <div className="baixar-mac-botoes">
+          <a className="botao acento" href={`${LINK_MAC_DMG}?v=${versao}`} download="Montzion-Mac.dmg">
+            <Apple /> Baixar para Mac
+          </a>
+          <a className="texto-fraco pequeno" href={`${LINK_MAC}?v=${versao}`} download="Montzion-Mac.zip">
+            ou baixar em .zip
+          </a>
+        </div>
       </div>
       <ol className="passos-app">
         <li>
@@ -287,12 +329,12 @@ function BaixarMac({ versao }: { versao: string }) {
           Chrome, se houver; da vez seguinte já aparece no Dock com o próprio ícone. Em macOS 12 ou mais antigo, ele continua usando o Chrome.
         </li>
         <li>
-          Clique em <strong>Baixar para Mac</strong>. O Mac abre o arquivo sozinho e aparece o <strong>Montzion</strong> na pasta{" "}
-          <strong>Transferências</strong> (se aparecer o .zip, dê dois cliques nele).
+          Clique em <strong>Baixar para Mac</strong> e dê dois cliques no <strong>Montzion-Mac.dmg</strong> baixado. Abre uma janela com o
+          Montzion e a pasta Aplicativos.
         </li>
         <li>
-          No Finder, <strong>arraste o Montzion da pasta Transferências para a pasta Aplicativos</strong>. Se o Mac perguntar, escolha{" "}
-          <strong>Substituir</strong>.
+          <strong>Arraste o Montzion para a pasta Aplicativos</strong> nessa janela (se o Mac perguntar, escolha <strong>Substituir</strong>).
+          Depois, pode ejetar o "Montzion" na barra lateral do Finder e apagar o .dmg.
         </li>
         <li>
           Abra o Montzion pela pasta Aplicativos (ou pelo Launchpad). Na primeira vez, o Mac avisa que não pode verificar o aplicativo: clique em{" "}
@@ -304,8 +346,9 @@ function BaixarMac({ versao }: { versao: string }) {
           aplicativo ainda não tem a assinatura paga da Apple (e volta a cada versão nova).
         </li>
         <li>
-          Para atualizar, baixe de novo e arraste para a pasta Aplicativos escolhendo <strong>Substituir</strong>. Ao abrir, a versão nova fecha a
-          antiga sozinha. Para remover, arraste o Montzion da pasta Aplicativos para o Lixo.
+          Para atualizar: no Montzion, abra <strong>Configurações → Aplicativo</strong> e clique em <strong>Atualizar agora</strong> (versão
+          3.1.61 em diante). Ele baixa a versão nova, troca a antiga e abre de novo sozinho, sem pedir a liberação outra vez. Para remover, arraste
+          o Montzion da pasta Aplicativos para o Lixo.
         </li>
       </ol>
       <details className="ajuda-defender">

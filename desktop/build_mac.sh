@@ -30,3 +30,15 @@ done
 mkdir -p ../public/downloads
 python3 empacotar_mac.py "$TMP/Montzion.app" ../public/downloads/Montzion-Mac.zip
 ls -la ../public/downloads/Montzion-Mac.zip
+python3 hash_versao.py macSha256 ../public/downloads/Montzion-Mac.zip
+# Imagem de disco (.dmg) para instalar arrastando: o Montzion.app e um atalho para a pasta Aplicativos. Feita com o
+# xorriso (imagem ISO 9660 com Rock Ridge, que o Mac abre como qualquer .dmg: permissões e atalho preservados).
+if command -v xorrisofs >/dev/null; then
+  mkdir -p "$TMP/dmg"
+  cp -a "$TMP/Montzion.app" "$TMP/dmg/"
+  ln -s /Applications "$TMP/dmg/Aplicativos"
+  xorrisofs -quiet -V Montzion -R -o ../public/downloads/Montzion-Mac.dmg "$TMP/dmg"
+  ls -la ../public/downloads/Montzion-Mac.dmg
+else
+  echo "xorrisofs não encontrado: .dmg não gerado (o .zip foi)" >&2
+fi

@@ -18,3 +18,8 @@
 /downloads/versao.json
   Content-Type: application/json; charset=utf-8
   Cache-Control: no-cache
+
+/downloads/Montzion-Mac.dmg
+  Content-Type: application/x-apple-diskimage
+  Content-Disposition: attachment; filename="Montzion-Mac.dmg"
+  Cache-Control: public, max-age=3600

@@ -11,3 +11,4 @@ mkdir -p ../public/downloads
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui" \
   -o ../public/downloads/Montzion-Instalador.exe .
 ls -la ../public/downloads/Montzion-Instalador.exe
+python3 hash_versao.py windowsSha256 ../public/downloads/Montzion-Instalador.exe

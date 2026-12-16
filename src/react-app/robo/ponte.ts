@@ -143,6 +143,8 @@ export const ponte = {
   },
   confirmar: (ids: number[]) => chamar<{ ok: boolean }>("confirmar", { ids }, 5_000),
   atualizar: () => chamar<{ ok: boolean }>("atualizar", {}, 5_000),
+  /** Atualiza o próprio aplicativo (3.1.61+): baixa, confere, troca a versão e reabre. */
+  atualizarApp: () => chamar<{ ok?: boolean; versao?: string }>("atualizarApp", {}, 600_000),
   /** Últimas linhas do registro do aplicativo, sem chaves nem documentos (para mandar ao suporte). */
   diagnostico: () => chamar<{ texto: string }>("diagnostico", {}, 10_000),
   /** Propostas de todas as empresas coletadas para a Análise de empresas (ainda não enviadas à plataforma). */
