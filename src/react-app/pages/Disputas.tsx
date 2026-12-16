@@ -359,8 +359,10 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
   function alternarRobo(k: string, item: ItemDisputa) {
     const cfg = config[k] ?? ITEM_ROBO_PADRAO;
     if (cfg.ligado) return mudarItem(k, { ligado: false });
-    const minimo = paraNumero(textos[`${k}:minimo`] ?? "") ?? cfg.minimo;
+    const digitado = (textos[`${k}:minimo`] ?? "").trim();
+    const minimo = paraNumero(digitado) ?? (digitado ? null : cfg.minimo);
     const { tipo: tipoDesconto, valor: desconto } = descontoDoItem(k, item, cfg);
+    if (digitado && minimo == null) return avisar(`Não entendi o lance mínimo "${digitado}". Digite só o número, por exemplo 1529,80.`, "erro");
     if (!(minimo && minimo > 0)) return avisar("Informe o lance mínimo antes de ligar o robô.", "erro");
     const invalido = descontoInvalido(tipoDesconto, desconto, item);
     if (invalido) return avisar(invalido, "erro");

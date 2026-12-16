@@ -65,9 +65,19 @@ export function textoPrazo(dias: number): string {
 }
 
 /** Converte valor de input em número (ou null). */
+/**
+ * Número digitado do jeito brasileiro: "1529,80", "1.529,80", "R$ 1.529,80", "0,5%", "1.500" (mil e quinhentos) ou
+ * "1.5". Antes "1.529,80" (com o ponto do milhar) não era entendido: o robô dizia "Informe o lance mínimo" com o
+ * campo preenchido.
+ */
 export function paraNumero(valor: string): number | null {
-  if (valor.trim() === "") return null;
-  const n = Number(valor.replace(",", "."));
+  let s = String(valor ?? "")
+    .replace(/R\$|%|\s|\u00a0/gi, "")
+    .trim();
+  if (s === "") return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
 
