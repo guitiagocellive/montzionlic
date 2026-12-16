@@ -558,6 +558,16 @@ func (m *motor) pedir(metodo, caminho string, corpo any) (int, []byte, error) {
 			m.cabecalhos(req, token)
 			envio := time.Now()
 			r, err := cliente.Do(req)
+			if err != nil && cliente != nil && metodo == "GET" && conexaoVelha(err) {
+				// Rede do computador mudou: conexão nova e uma tentativa a mais (só leitura; lance nunca é repetido).
+				if t, ok := cliente.Transport.(interface{ CloseIdleConnections() }); ok {
+					t.CloseIdleConnections()
+				}
+				req2, _ := http.NewRequest(metodo, req.URL.String(), nil)
+				req2.Header = req.Header.Clone()
+				envio = time.Now()
+				r, err = cliente.Do(req2)
+			}
 			if err != nil {
 				return 0, nil, err
 			}

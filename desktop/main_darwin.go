@@ -221,6 +221,7 @@ func encerrarAberto() {
 			if pid, _ := strconv.Atoi(strings.TrimSpace(string(dados))); pid > 1 && pid != os.Getpid() && ehMontzion(pid) {
 				registrarLog("o Montzion aberto (processo %d) não fechou; encerrando à força", pid)
 				_ = syscall.Kill(pid, syscall.SIGKILL)
+				_ = os.Remove(marcaNativo()) // fechado por esta abertura: não é queda
 				esperarTravaLivre(3 * time.Second)
 			}
 		}
@@ -236,6 +237,7 @@ func encerrarAberto() {
 			continue
 		}
 		registrarLog("encerrando abertura antiga do Montzion que ficou presa (processo %d)", pid)
+		_ = os.Remove(marcaNativo())
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 		go func(pid int) {
 			time.Sleep(2 * time.Second)

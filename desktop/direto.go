@@ -298,6 +298,17 @@ func (m *motor) requisicaoUma(metodo, caminho, query string, captcha string, cor
 	}
 	envio := time.Now()
 	r, err := clienteLongo.Do(req)
+	if err != nil && metodo == "GET" && conexaoVelha(err) {
+		// A rede do computador mudou (Wi-Fi reconectou, VPN, endereço novo): as conexões abertas ficaram inválidas.
+		// Fecha e tenta uma vez com conexão nova (só leitura; lance nunca é repetido).
+		clienteLongo.CloseIdleConnections()
+		registrarLog("compras: conexão antiga inválida (%v); tentando com uma nova", mascararNumeros(err.Error()))
+		if req2, e2 := http.NewRequest(metodo, endereco, nil); e2 == nil {
+			req2.Header = req.Header.Clone()
+			envio = time.Now()
+			r, err = clienteLongo.Do(req2)
+		}
+	}
 	if err != nil {
 		return respostaDireta{}, err
 	}
@@ -580,4 +591,15 @@ func (m *motor) buscarListaDireta() (json.RawMessage, error) {
 	}
 	b, _ := json.Marshal(todas)
 	return b, nil
+}
+
+// conexaoVelha: erro de uma conexão que ficou inválida porque a rede do computador mudou (não é o Compras.gov.br fora).
+func conexaoVelha(err error) bool {
+	t := strings.ToLower(err.Error())
+	for _, k := range []string{"can't assign requested address", "cannot assign requested address", "broken pipe", "connection reset by peer", "use of closed network connection", "network is unreachable", "no route to host"} {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
 }

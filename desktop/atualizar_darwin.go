@@ -68,7 +68,9 @@ func instalarAtualizacao(zip, nova string) error {
 		time.Sleep(1500 * time.Millisecond) // a resposta chega à página ("Reiniciando…") antes de a janela fechar
 		if reiniciarAplicativo != nil {
 			reiniciarAplicativo()
+			time.Sleep(3 * time.Second) // dá tempo de o Mac fechar direito (senão a abertura seguinte acha que caiu)
 		}
+		_ = os.Remove(marcaNativo()) // atualização não é queda
 		os.Exit(0)
 	}()
 	return nil

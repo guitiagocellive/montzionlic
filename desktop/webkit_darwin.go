@@ -1343,6 +1343,8 @@ func (a *appMac) atender(trava net.Listener) {
 // tiver ficado aberto dele e, depois de uns minutos com a janela própria funcionando, apaga o navegador baixado
 // (~200 MB), os perfis antigos e os atalhos do site criados dentro dele.
 func limparModoNavegadorAntigo() {
+	// Download do navegador do modo antigo que tenha começado (não é mais usado).
+	_ = exec.Command("/usr/bin/pkill", "-f", "MacOS/montzion --preparar-navegador").Run()
 	encerrarNavegadorDoPerfil(filepath.Join(pastaInstalacao(), "PerfilMontzion"))
 	encerrarNavegadorDoPerfil(filepath.Join(pastaInstalacao(), "Navegador"))
 	time.Sleep(3 * time.Minute)

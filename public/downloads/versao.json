@@ -1,13 +1,13 @@
 {
-  "versao": "3.1.69",
+  "versao": "3.1.70",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: atualizar pelo botão não é mais confundido com \"o Montzion fechou sozinho\" (era isso que fazia ele voltar para o Google Chrome).",
+    "Robô: quando a internet do computador muda (Wi-Fi reconecta, VPN), as leituras do Compras.gov.br refazem a conexão na hora, em vez de demorar mais de 1 minuto.",
     "Mac: se o Montzion fechar sozinho, ele abre de novo na janela do Mac (não volta mais para o Google Chrome) e, ao abrir, oferece \"Copiar diagnóstico\" com o motivo da queda.",
-    "Mac: botão \"Copiar diagnóstico\" na tela de erro \"A página não carregou\" e no menu Ajuda do Montzion (funciona mesmo sem a plataforma abrir).",
-    "Mac: login do gov.br com certificado digital — o Montzion mostra a janela do Mac para escolher o certificado (A1 no Acesso às Chaves ou A3 no token), como o Safari. Antes aparecia \"A TLS error caused the secure connection to fail\".",
-    "Mac: corrigido \"A TLS error caused the secure connection to fail\" — os sites do governo com criptografia mais antiga abrem como no Safari. A página de erro passa a mostrar qual site não carregou."
+    "Mac: botão \"Copiar diagnóstico\" na tela de erro \"A página não carregou\" e no menu Ajuda do Montzion (funciona mesmo sem a plataforma abrir)."
   ],
-  "mac": "3.1.69",
-  "windowsSha256": "6f069b990fa1b2c6d7ef9df0d4b9e5abc7cc268dbca03871a2bc475cd96261d9",
-  "macSha256": "4958e4263ad8992960ed24ad9de6760382deab6271fce36359d7266bb2e0e3e1"
+  "mac": "3.1.70",
+  "windowsSha256": "e8acfc7ce2bd88dccb3312697175451b7be4d0e5e0c19f47effdd717dc1928f6",
+  "macSha256": "45f3f585ecfd739aa8b971f28233e27984fc0300b28e87bcf1f0ebbe92d2d415"
 }
