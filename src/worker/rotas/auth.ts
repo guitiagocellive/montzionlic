@@ -89,6 +89,28 @@ rotasAuth.post("/logout", async (c) => {
 
 rotasAuth.get("/eu", exigirLogin, (c) => c.json({ usuario: c.get("usuario") }));
 
+// Última busca de licitações (filtros da tela de busca), guardada na conta: a tela já abre buscando com ela.
+rotasAuth.get("/eu/busca", exigirLogin, async (c) => {
+  const linha = await c.env.DB.prepare("SELECT busca_licitacoes FROM usuarios WHERE id = ?").bind(c.get("usuario").id).first<{ busca_licitacoes: string | null }>();
+  let filtros: unknown = null;
+  try {
+    filtros = linha?.busca_licitacoes ? JSON.parse(linha.busca_licitacoes) : null;
+  } catch {
+    filtros = null;
+  }
+  return c.json({ filtros });
+});
+
+rotasAuth.put("/eu/busca", exigirLogin, async (c) => {
+  const corpo = await lerJson(c);
+  const filtros = corpo?.filtros;
+  if (!filtros || typeof filtros !== "object" || Array.isArray(filtros)) return c.json({ erro: "Filtros inválidos." }, 400);
+  const texto = JSON.stringify(filtros);
+  if (texto.length > 20_000) return c.json({ erro: "Filtros grandes demais." }, 400);
+  await c.env.DB.prepare("UPDATE usuarios SET busca_licitacoes = ? WHERE id = ?").bind(texto, c.get("usuario").id).run();
+  return c.json({ ok: true });
+});
+
 // Troca a própria senha. Encerra as outras sessões do usuário.
 rotasAuth.post("/senha", exigirLogin, async (c) => {
   const corpo = await lerJson(c);

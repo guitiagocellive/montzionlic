@@ -65,6 +65,18 @@ import { Paginacao } from "../../components/Paginacao";
 const CHAVE_FILTROS = "montzion:busca-pncp";
 const POR_PAGINA = 20; // licitações por página
 
+/** Há filtros salvos neste navegador (já buscou aqui antes)? */
+function temFiltrosLocais() {
+  try {
+    return !!localStorage.getItem(CHAVE_FILTROS);
+  } catch {
+    return false;
+  }
+}
+
+/** Última busca feita nesta aba (volta para a tela e os resultados aparecem na hora, sem esperar o PNCP de novo). */
+let ultimaBusca: { chave: string; resposta: RespostaBusca; pagina: number; usados: FiltrosBusca; em: number } | null = null;
+
 function lerFiltros(): FiltrosBusca {
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE_FILTROS) ?? "null");
@@ -253,6 +265,37 @@ export function BuscarLicitacoes({ usuario }: { usuario: Usuario }) {
     });
   };
 
+  // Abriu a tela: já busca sozinho, com a última busca (deste navegador ou, se não houver, a guardada na conta — vale
+  // no aplicativo e em outro computador). Voltando à tela em até 10 min, mostra os resultados anteriores na hora.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("pncp")) return; // link compartilhado: abre a licitação
+    if (ultimaBusca && Date.now() - ultimaBusca.em < 10 * 60_000 && ultimaBusca.chave === JSON.stringify(filtros)) {
+      setResposta(ultimaBusca.resposta);
+      setUsados(ultimaBusca.usados);
+      setPagina(ultimaBusca.pagina);
+      return;
+    }
+    let vivo = true;
+    (async () => {
+      let f = filtros;
+      if (!temFiltrosLocais()) {
+        const salvo = await api<{ filtros: Partial<FiltrosBusca> | null }>("/auth/eu/busca").catch(() => null);
+        if (salvo?.filtros) {
+          f = { ...FILTROS_PADRAO, ...salvo.filtros };
+          if (vivo) {
+            setFiltros(f);
+            setBuscaAberta(!!f.palavra);
+          }
+        }
+      }
+      if (vivo) buscar(1, f);
+    })();
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Link compartilhado: abre a janela da licitação direto.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("pncp");
@@ -294,6 +337,9 @@ export function BuscarLicitacoes({ usuario }: { usuario: Usuario }) {
       setUsados(f);
       setPagina(pag);
       setResposta(r); // cada página substitui a anterior (nada de lista infinita)
+      ultimaBusca = { chave: JSON.stringify(f), resposta: r, pagina: pag, usados: f, em: Date.now() };
+      // Guarda na conta (o aplicativo e outros computadores abrem a busca com ela). Só os filtros, sem resultados.
+      if (pag === 1) api("/auth/eu/busca", { metodo: "PUT", corpo: { filtros: f } }).catch(() => {});
       return r;
     } catch (err) {
       setErro(mensagemDeErro(err));
