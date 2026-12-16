@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -40,9 +41,13 @@ func main() {
 		}
 		return
 	}
-	// O Montzion.app nunca fica preso (caixa de mensagem esquecida, Mac lento): no máximo 3 minutos.
+	// A abertura nunca fica presa (caixa de mensagem esquecida, Mac lento): no máximo 3 minutos — a não ser que este
+	// processo seja o próprio Montzion aberto (janela do Mac), que segue até a pessoa fechar.
 	go func() {
 		time.Sleep(3 * time.Minute)
+		if nativoAberto.Load() {
+			return
+		}
 		registrarLog("abertura demorou demais; saindo")
 		os.Exit(0)
 	}()
@@ -72,6 +77,21 @@ func main() {
 		registrarLog("o Montzion aberto não mostrou a janela (resposta %q); fechando para abrir de novo", resposta)
 	}
 	encerrarAberto()
+	// Janela própria do Mac (WebKit do sistema, sem Chrome). Só se não der (macOS antigo) segue pelo modo navegador.
+	if trava, err := net.Listen("tcp", portaTrava); err == nil {
+		nativoAberto.Store(true)
+		errNativo := rodarNativo(caminho, trava)
+		nativoAberto.Store(false)
+		trava.Close()
+		if errNativo == nil {
+			return
+		}
+		registrarLog("janela própria do Mac indisponível (%v); usando o modo navegador", errNativo)
+		if strings.Contains(errNativo.Error(), "fechou sozinha") {
+			// A janela nova está caindo neste Mac: mostra o diagnóstico (para o suporte corrigir) e segue pelo modo antigo.
+			falhaAoAbrir(errNativo.Error(), caminho)
+		}
+	}
 	eu, err := os.Executable()
 	if err != nil {
 		registrarLog("não achou o próprio arquivo: %v", err)
@@ -178,6 +198,9 @@ func rodarFundo(caminho string) {
 		falhaAoAbrir(err.Error(), caminho)
 	}
 }
+
+// nativoAberto: este processo é o Montzion aberto com a janela do Mac.
+var nativoAberto atomic.Bool
 
 func travaOcupada() bool {
 	l, err := net.Listen("tcp", portaTrava)

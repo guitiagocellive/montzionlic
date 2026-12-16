@@ -327,8 +327,8 @@ function BaixarMac({ versao }: { versao: string }) {
       </div>
       <ol className="passos-app">
         <li>
-          Na primeira vez que abrir, o Montzion baixa o navegador dele (cerca de 200 MB, só uma vez). Enquanto isso ele abre pelo Google
-          Chrome, se houver; da vez seguinte já aparece no Dock com o próprio ícone. Em macOS 12 ou mais antigo, ele continua usando o Chrome.
+          Da versão 3.1.65 em diante o Montzion abre numa janela própria do Mac, com o motor do próprio sistema (o mesmo do Safari): não usa o
+          Google Chrome, não baixa nada a mais e aparece no Dock como um aplicativo só. Pede o macOS 11 (Big Sur) ou mais novo.
         </li>
         <li>
           Clique em <strong>Baixar para Mac</strong> e dê dois cliques no <strong>Montzion-Mac.dmg</strong> baixado. Abre uma janela com o
@@ -389,8 +389,8 @@ function BaixarMac({ versao }: { versao: string }) {
         <BotaoDiagnosticoAbertura />
       </details>
       <p className="texto-fraco pequeno nota-app">
-        <ShieldAlert size={14} /> O navegador do Montzion é o navegador oficial do Google para automação, com o nome e o ícone do Montzion e
-        separado do seu Chrome de sempre (logins e senhas não se misturam). O aplicativo só abre o endereço montzion.com.br.
+        <ShieldAlert size={14} /> A janela do Montzion usa o motor de páginas do próprio Mac e guarda o login separado do Safari e do Chrome. O
+        aplicativo só abre o endereço montzion.com.br e, quando você pede, a janela do gov.br/Compras.gov.br.
       </p>
     </section>
   );

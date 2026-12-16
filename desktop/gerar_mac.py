@@ -5,7 +5,7 @@ Uso: gerar_mac.py <binario-arm64> <binario-amd64> <icone.ico> <icone-512.png> <v
 
 - junta os dois binários num só (universal: Macs com chip Apple e com Intel), como o lipo do Mac faz;
 - gera o ícone .icns a partir das imagens PNG do .ico e do ícone de 512 px;
-- escreve o Info.plist (sem ícone no Dock: o Montzion.app só dispara a janela do Chrome; LSUIElement).
+- escreve o Info.plist (aplicativo comum: ícone no Dock e menus; a janela é do próprio Mac, com o WebKit).
 """
 import os
 import plistlib
@@ -105,7 +105,7 @@ def main():
         "CFBundleVersion": versao,
         "LSApplicationCategoryType": "public.app-category.business",
         "LSMinimumSystemVersion": "11.0",
-        "LSUIElement": True,
+        "NSPrincipalClass": "NSApplication",
         "NSHighResolutionCapable": True,
         "NSHumanReadableCopyright": "Montzion - gestão de licitações",
         "CFBundleURLTypes": [{"CFBundleURLName": "Montzion", "CFBundleURLSchemes": ["montzion"]}],

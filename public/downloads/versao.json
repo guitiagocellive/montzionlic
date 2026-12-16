@@ -1,13 +1,13 @@
 {
-  "versao": "3.1.64",
+  "versao": "3.1.65",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: o Montzion agora é um aplicativo do próprio Mac, sem Google Chrome: janela própria com o motor do sistema (o mesmo do Safari), um ícone só no Dock, menus (copiar, colar, recarregar) e a janela do gov.br dentro dele. Não baixa mais navegador nenhum.",
+    "Mac: o navegador baixado pelas versões anteriores (~200 MB) é apagado sozinho.",
     "Mac: se o Montzion não conseguir abrir a janela dele, ele mostra na plataforma o aviso com o motivo e o botão \"Copiar diagnóstico\" (o diagnóstico também já vai copiado para colar na conversa com o suporte).",
-    "Acompanhamento: o chat de licitação em grupo mostra as mensagens do pregoeiro.",
-    "Acompanhamento: licitação em grupo mostra os itens de dentro do grupo (quantidade, valor estimado, valor ofertado e negociado de cada item), como na tela do Compras.gov.br.",
-    "Disputas: o lance mínimo escrito com ponto de milhar ou R$ (ex.: 1.529,80) volta a ser aceito ao ligar o robô."
+    "Acompanhamento: o chat de licitação em grupo mostra as mensagens do pregoeiro."
   ],
-  "mac": "3.1.64",
-  "windowsSha256": "e90d079662e5a1ab01595248243a20ea14db01d8e5e62ff8adf8b7f9a558a170",
-  "macSha256": "391f9e10ce6a611791625570602f651d41ff882772a7c3fb9db9a879a329152d"
+  "mac": "3.1.65",
+  "windowsSha256": "2bf24ae5aa258db3a2f2196c41c55ef04104a56225bef0dfe8aa4e9f1fcdab7c",
+  "macSha256": "3e05aadda97f74aab7e14c087f8b5764897a55594e39ec062146c590909fa49f"
 }

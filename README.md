@@ -398,6 +398,18 @@ navegador deixou de abrir pelo Montzion. Se o navegador próprio não abrir, o M
 (janela própria, com o robô) em vez de uma aba do navegador padrão, e o próprio é preparado de novo depois de 24 h;
 o que o navegador escreveu na saída de erros vai para `navegador-erros.log` e as últimas linhas para o registro.
 
+**Janela própria do Mac (3.1.65, `desktop/webkit_darwin.go`):** o Montzion.app passa a ser um aplicativo comum do Mac
+(sem `LSUIElement`), com janela do AppKit e o WebKit do sistema (o motor do Safari), sem Chrome: um ícone só no Dock,
+menus (Editar com copiar/colar, Visualizar com recarregar e a janela do gov.br), downloads para Transferências,
+envio de arquivos, alertas e confirmações da página. Feito em Go puro com `purego/objc` (compila no Linux). A ponte do
+robô é a mesma do Windows: `cdp_nativo.go` emula os comandos do protocolo do DevTools que ela usa (janelas, scripts,
+avaliação com `callAsyncJavaScript`, função da página por `WKScriptMessageHandler` e rede por um script que observa
+fetch/XMLHttpRequest) — testado com a ponte inteira sobre um motor falso (`cdp_nativo_test.go`). A janela do
+Compras.gov.br some depois do login e continua trabalhando (`inactiveSchedulingPolicy = none` e sem App Nap). Se a
+janela do Mac cair 2 vezes em 1 hora, ou o macOS for anterior ao 11, o Montzion volta ao modo navegador e mostra o
+diagnóstico. O modo navegador (Chrome) abaixo fica só como reserva; o navegador baixado e os perfis antigos são
+apagados depois de alguns minutos com a janela do Mac funcionando.
+
 **Instalação e atualização (3.1.61):** `build_mac.sh` gera também `Montzion-Mac.dmg` (ISO 9660 com Rock Ridge, feito
 com `xorrisofs`: Montzion.app + atalho "Aplicativos"). `build.sh` e `build_mac.sh` gravam o SHA-256 dos downloads em
 `versao.json` (`windowsSha256`, `macSha256`, via `hash_versao.py`). O botão **Atualizar agora** (Configurações ›
