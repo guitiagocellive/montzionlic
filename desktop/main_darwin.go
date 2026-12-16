@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -48,11 +49,12 @@ func main() {
 	defer func() {
 		if r := recover(); r != nil {
 			registrarLog("erro inesperado: %v", r)
-			dialogo(fmt.Sprintf("Erro inesperado no Montzion: %v\n\nA plataforma vai abrir no navegador.", r), "", "OK")
-			abrirNoNavegador(endereco)
+			dialogo(fmt.Sprintf("Erro inesperado no Montzion: %v\n\nA plataforma vai abrir no navegador, com o diagnóstico para mandar ao suporte.", r), "", "OK")
+			falhaAoAbrir(fmt.Sprintf("erro inesperado: %v", r), "")
 		}
 	}()
 	caminho := caminhoDoLink(args)
+	registrarLog("abrindo o Montzion %s (macOS %s, %s) de %s", versao, saidaComando("/usr/bin/sw_vers", "-productVersion"), runtime.GOARCH, valorOuTraco(pacoteApp()))
 	if bundle := pacoteApp(); bundle != "" {
 		apagarSobrasDeInstalacao(bundle)
 		if !continuarForaDeAplicativos(bundle) {
@@ -133,7 +135,7 @@ func rodarFundo(caminho string) {
 		if dialogo("O Montzion no Mac abre pelo Google Chrome (ou Microsoft Edge), que não foi encontrado neste Mac.\n\nInstale o Chrome e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador (sem o robô de lances).", "", "Agora não", "Baixar o Chrome") == "Baixar o Chrome" {
 			abrirNoNavegador("https://www.google.com/chrome/")
 		}
-		abrirNoNavegador(endereco + caminho)
+		falhaAoAbrir("Chrome/Edge não encontrados e o navegador do Montzion não está pronto", caminho)
 		return
 	}
 	cfg := configuracao()
@@ -172,8 +174,8 @@ func rodarFundo(caminho string) {
 	}
 	if err != nil {
 		registrarLog("%v", err)
-		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")
-		abrirNoNavegador(endereco + caminho)
+		dialogo("O Montzion não conseguiu abrir a janela dele: "+err.Error()+"\n\nA plataforma vai abrir no navegador (sem o robô) com o botão \"Copiar diagnóstico\". O diagnóstico também já foi copiado: é só colar na conversa com o suporte.", "", "OK")
+		falhaAoAbrir(err.Error(), caminho)
 	}
 }
 

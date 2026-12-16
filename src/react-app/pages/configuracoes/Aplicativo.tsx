@@ -2,6 +2,7 @@ import { Apple, CheckCircle2, Download, Loader2, MonitorDown, MonitorSmartphone,
 import { useEffect, useState } from "react";
 import { noAplicativo, noComputador, ponte, temPonte } from "../../robo/ponte";
 import { AvisoAtalhoSite } from "../../components/AvisoAtalhoSite";
+import { AvisoAberturaFalhou, BotaoDiagnosticoAbertura } from "../../components/DiagnosticoAbertura";
 import { guardarEscolha, lerEscolha } from "../../robo/AbrirNoAplicativo";
 
 /** versao: Windows. mac: versão publicada para Mac (sem ela, o Mac ainda não tem download). */
@@ -191,6 +192,7 @@ function AplicativoNavegador() {
 
   return (
     <>
+      <AvisoAberturaFalhou />
       <AvisoAtalhoSite />
       {mac && secaoMac}
       <section className="cartao app-download">
@@ -374,6 +376,17 @@ function BaixarMac({ versao }: { versao: string }) {
         <p className="texto-fraco pequeno">
           Da versão 3.1.51 em diante, abrir o Montzion já fecha sozinho uma abertura anterior que tenha ficado presa.
         </p>
+      </details>
+      <details className="ajuda-defender" open>
+        <summary>
+          <ShieldAlert size={15} /> O Montzion abre numa aba do navegador (Google Chrome) em vez da janela dele?
+        </summary>
+        <p className="texto-suave pequeno">
+          Abra o Montzion pela pasta Aplicativos. Se abrir de novo numa aba, clique abaixo e mande o diagnóstico para o suporte: ele diz como
+          esta janela foi aberta e, se o aplicativo tentou abrir, o que deu errado no Mac (sem senhas, tokens nem CPF/CNPJ). Quando o aplicativo não
+          consegue abrir, ele mesmo abre esta página com o diagnóstico e já o copia (versão 3.1.64 em diante).
+        </p>
+        <BotaoDiagnosticoAbertura />
       </details>
       <p className="texto-fraco pequeno nota-app">
         <ShieldAlert size={14} /> O navegador do Montzion é o navegador oficial do Google para automação, com o nome e o ícone do Montzion e

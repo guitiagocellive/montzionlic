@@ -336,7 +336,8 @@ export function estadoDoItem(item: ItemAcomp, dados: PropostasDoItem | null, cnp
 
 /** Mensagens da compra sobre este item: se o pregoeiro falou com você e qual foi a última. */
 export function conversaDoItem(mensagens: MensagemAcomp[], numeroItem: number, cnpj: string) {
-  const doItem = mensagens.filter((m) => m.item === numeroItem);
+  // Grupo: o Compras.gov.br às vezes guarda as mensagens com o número do grupo sem o sinal (-1 → 1).
+  const doItem = mensagens.filter((m) => m.item === numeroItem || (numeroItem < 0 && m.item === -numeroItem));
   const paraVoce = doItem.filter((m) => m.quem === "pregoeiro" && !!cnpj && (m.destinatario === cnpj || m.texto.replace(/\D/g, "").includes(cnpj)));
   const ultima = [...paraVoce].sort((a, b) => dataDe(b.dataHora) - dataDe(a.dataHora))[0] ?? null;
   return { total: doItem.length, paraVoce: paraVoce.length, ultima };
@@ -752,8 +753,8 @@ function Chat({
     true,
     async () => {
       // O Compras.gov.br responde 404 quando não há mensagens com essa empresa no item.
-      const pagina = async (n: number) => {
-        const query = `size=300&page=${n}&legadoAsp=false${de ? `&identificadorParticipante=${de}` : ""}`;
+      const pagina = async (n: number, participante = de) => {
+        const query = `size=300&page=${n}&legadoAsp=false${participante ? `&identificadorParticipante=${participante}` : ""}`;
         const r = await pedir({ caminho: `/comprasnet-mensagem/v2/chat/${compra.chave}/itens/${item.numero}`, query, captcha: true }).catch((e) => {
           if ((e as { status?: number }).status === 404 || /404|não encontr|not found|nenhuma mensagem/i.test(mensagemDeErro(e))) return { dados: [] };
           throw e;
@@ -768,18 +769,35 @@ function Chat({
         const pag = (obj.pagination ?? obj.paginacao) as { totalRecords?: number } | undefined;
         return { itens, total: typeof pag?.totalRecords === "number" ? pag.totalRecords : null };
       };
-      const primeira = await pagina(0);
+      let primeira = await pagina(0);
+      let semFiltro = false;
+      // Grupo (e às vezes item comum): com o filtro da empresa o Compras.gov.br pode devolver vazio mesmo com o
+      // pregoeiro tendo falado com você. Sem o filtro ele devolve as mensagens que você pode ver (as suas, as do
+      // pregoeiro para você e as públicas).
+      if (!primeira.itens.length && de) {
+        primeira = await pagina(0, "");
+        semFiltro = true;
+      }
       const lista = [...primeira.itens];
       // Se o Compras devolveu menos do que o total (página menor que a pedida), lê as próximas.
       for (let n = 1; n < 10 && primeira.total != null && lista.length < primeira.total; n++) {
-        const p = await pagina(n);
+        const p = await pagina(n, semFiltro ? "" : de);
         if (!p.itens.length) break;
         lista.push(...p.itens);
       }
-      return lista
-        .map(lerMensagem)
-        .filter((m): m is MensagemAcomp => !!m)
-        .sort((a, b) => dataDe(a.dataHora) - dataDe(b.dataHora));
+      let mensagens = lista.map(lerMensagem).filter((m): m is MensagemAcomp => !!m);
+      if (semFiltro && de) {
+        // Só a conversa com esta empresa: dela, do pregoeiro para ela, do pregoeiro para todos e do sistema.
+        mensagens = mensagens.filter((m) => m.remetente === de || m.destinatario === de || !m.destinatario || m.quem === "sistema");
+      }
+      if (!mensagens.length && item.numero < 0) {
+        // Último recurso para grupos: as mensagens da compra já lidas pelo Acompanhamento (o Compras.gov.br às vezes
+        // guarda as do grupo com o número sem o sinal).
+        mensagens = (compra.mensagens ?? []).filter(
+          (m) => (m.item === item.numero || m.item === Math.abs(item.numero)) && (!de || m.remetente === de || m.destinatario === de || !m.destinatario || m.quem === "sistema"),
+        );
+      }
+      return mensagens.sort((a, b) => dataDe(a.dataHora) - dataDe(b.dataHora));
     },
     `${compra.chave}:${item.numero}:${de}`,
   );

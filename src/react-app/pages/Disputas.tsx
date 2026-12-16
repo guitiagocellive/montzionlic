@@ -9,6 +9,8 @@ import { EsqueletoCartoes, EsqueletoLinhas } from "../components/Esqueleto";
 import { paraNumero } from "../formato";
 import { link } from "../rota";
 import { AvisoAtalhoSite } from "../components/AvisoAtalhoSite";
+import { AvisoAberturaFalhou } from "../components/DiagnosticoAbertura";
+import { lerDiagnosticoDoApp } from "../diagnosticoMac";
 import { noAplicativo, noAtalhoDoSite, type PainelRobo, ponte, type RelatorioDisputa, type ResultadoTesteRobo, temPonte } from "../robo/ponte";
 import { BotaoRecarregarGovBr } from "../robo/ErroCompras";
 import { SemContaGovBr } from "../robo/ConexaoGovBr";
@@ -971,6 +973,8 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
             </p>
           </div>
         </section>
+      ) : !ligada && lerDiagnosticoDoApp() ? (
+        <AvisoAberturaFalhou />
       ) : !ligada && noAtalhoDoSite() ? (
         <AvisoAtalhoSite />
       ) : !ligada || antigo ? (

@@ -1,13 +1,13 @@
 {
-  "versao": "3.1.63",
+  "versao": "3.1.64",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: se o Montzion não conseguir abrir a janela dele, ele mostra na plataforma o aviso com o motivo e o botão \"Copiar diagnóstico\" (o diagnóstico também já vai copiado para colar na conversa com o suporte).",
+    "Acompanhamento: o chat de licitação em grupo mostra as mensagens do pregoeiro.",
     "Acompanhamento: licitação em grupo mostra os itens de dentro do grupo (quantidade, valor estimado, valor ofertado e negociado de cada item), como na tela do Compras.gov.br.",
-    "Disputas: o lance mínimo escrito com ponto de milhar ou R$ (ex.: 1.529,80) volta a ser aceito ao ligar o robô.",
-    "Mac: o Montzion volta a abrir em janela própria, com o robô. Se o navegador do Montzion não abrir, ele abre pelo Google Chrome instalado, também em janela própria, em vez de uma aba do Chrome.",
-    "Mac: desfeita a mudança da 3.1.60 no ícone do Dock, que impedia o navegador do Montzion de abrir."
+    "Disputas: o lance mínimo escrito com ponto de milhar ou R$ (ex.: 1.529,80) volta a ser aceito ao ligar o robô."
   ],
-  "mac": "3.1.63",
-  "windowsSha256": "5c7b53a984706014bb5510d372e5babddbf69dca766d0603cc5fed197f374ffe",
-  "macSha256": "b474ea0b994e5cf6ae978f164468415b2fcb2295d28da92f11ab2d004fc34b81"
+  "mac": "3.1.64",
+  "windowsSha256": "e90d079662e5a1ab01595248243a20ea14db01d8e5e62ff8adf8b7f9a558a170",
+  "macSha256": "391f9e10ce6a611791625570602f651d41ff882772a7c3fb9db9a879a329152d"
 }
