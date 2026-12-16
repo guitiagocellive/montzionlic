@@ -53,6 +53,7 @@ export function diagnosticoDestaJanela() {
     `Modo da janela: ${modo}`,
     `Robô ligado na página: ${typeof window.montzionRobo === "function" ? "sim" : "não"}`,
     `Navegador: ${navigator.userAgent}`,
+    `Marcas do navegador: ${((navigator as Navigator & { userAgentData?: { brands?: { brand: string; version: string }[] } }).userAgentData?.brands ?? []).map((b) => `${b.brand} ${b.version}`).join(", ") || "—"}`,
     `Veio de: ${document.referrer ? new URL(document.referrer).host : "(abertura direta)"}`,
     `Página: ${location.pathname}`,
     `Hora: ${new Date().toLocaleString("pt-BR")}`,
