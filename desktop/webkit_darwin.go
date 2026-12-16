@@ -207,19 +207,20 @@ type mensagemPagina struct {
 }
 
 type appMac struct {
-	cfg       configPonte
-	caminho   string
-	mu        sync.Mutex
-	janelas   map[string]*janelaMac
-	seq       int
-	emu       *emuladorCDP
-	delegado  objc.ID
-	pool      objc.ID
-	downloads map[objc.ID]string
-	atividade objc.ID
-	mensagens chan mensagemPagina
-	baixarOK  bool // o macOS tem downloads no WebKit (11.3 ou mais novo)
-	falhas    map[string]int
+	cfg        configPonte
+	caminho    string
+	mu         sync.Mutex
+	janelas    map[string]*janelaMac
+	seq        int
+	emu        *emuladorCDP
+	delegado   objc.ID
+	pool       objc.ID
+	downloads  map[objc.ID]string
+	atividade  objc.ID
+	mensagens  chan mensagemPagina
+	baixarOK   bool // o macOS tem downloads no WebKit (11.3 ou mais novo)
+	falhas     map[string]int
+	identidade objc.ID // certificado digital escolhido para o login do gov.br (até fechar o Montzion)
 }
 
 var appNativo *appMac
@@ -827,6 +828,15 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		{Cmd: sel("webView:didFailProvisionalNavigation:withError:"), Fn: func(_ objc.ID, _ objc.SEL, web, _, erro objc.ID) {
 			a.falhouNavegacao(web, erro)
+		}},
+		{Cmd: sel("webView:didReceiveAuthenticationChallenge:completionHandler:"), Fn: func(_ objc.ID, _ objc.SEL, _, desafio, bloco objc.ID) {
+			defer func() {
+				if r := recover(); r != nil {
+					registrarLog("certificado: erro %v; seguindo o padrão do sistema", r)
+					chamarBloco(bloco, desafioPadrao, 0)
+				}
+			}()
+			a.desafioCertificado(desafio, bloco)
 		}},
 		{Cmd: sel("webViewWebContentProcessDidTerminate:"), Fn: func(_ objc.ID, _ objc.SEL, web objc.ID) {
 			registrarLog("janela do Mac: a página parou (processo do WebKit); recarregando")
