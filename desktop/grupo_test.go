@@ -57,3 +57,43 @@ func TestSubitensDoGrupo(t *testing.T) {
 		t.Errorf("painel do subitem: %+v", p)
 	}
 }
+
+func TestDeduzirQuantidadesDoDiagnostico(t *testing.T) {
+	// Grupo real: item 1 a R$ 517 (melhor 388), item 2 a R$ 7.750 (melhor 5.900); nosso total 64.620, melhor 48.580.
+	q := deduzirQuantidades([]float64{517, 7750}, []float64{388, 5900}, 64620, 48580)
+	if len(q) != 2 || q[0] != 110 || q[1] != 1 {
+		t.Fatalf("quantidades = %v, queria [110 1]", q)
+	}
+	// Somos o melhor (valores proporcionais): não dá para separar.
+	if q := deduzirQuantidades([]float64{517, 7750}, []float64{517, 7750}, 64620, 64620); q != nil {
+		t.Fatalf("esperava nil, veio %v", q)
+	}
+	// Melhor total de outra empresa que não bate: não inventa.
+	if q := deduzirQuantidades([]float64{517, 7750}, []float64{388, 5900}, 64620, 48000); q != nil {
+		t.Fatalf("esperava nil, veio %v", q)
+	}
+	if q := deduzirQuantidades([]float64{12.5}, []float64{10}, 125, 100); len(q) != 1 || q[0] != 10 {
+		t.Fatalf("um item: %v", q)
+	}
+}
+
+func TestQuantidadesGrupoSemQuantidadeNaSala(t *testing.T) {
+	m := &motor{}
+	c := &compraMotor{chave: "c", subitens: map[int]map[int]*subitemMotor{-1: {
+		1: {bruto: map[string]any{"melhorValorFornecedor": map[string]any{"valorCalculado": 517.0, "valorInformado": 517.0}, "melhorValorGeral": map[string]any{"valorCalculado": 388.0, "valorInformado": 388.0}}},
+		2: {bruto: map[string]any{"melhorValorFornecedor": map[string]any{"valorCalculado": 7750.0, "valorInformado": 7750.0}, "melhorValorGeral": map[string]any{"valorCalculado": 5900.0, "valorInformado": 5900.0}}},
+	}}}
+	nosso, melhor := 64620.0, 48580.0
+	q, motivo := m.quantidadesGrupo(c, -1, []int{1, 2}, estadoItem{Nosso: &nosso, Melhor: &melhor}, time.Now())
+	if motivo != "" || q[1] != 110 || q[2] != 1 {
+		t.Fatalf("q=%v motivo=%q", q, motivo)
+	}
+	// Guardada: depois de sermos o melhor (totais proporcionais) continua valendo.
+	q, motivo = m.quantidadesGrupo(c, -1, []int{1, 2}, estadoItem{Nosso: &nosso, Melhor: &nosso}, time.Now())
+	if motivo != "" || q[1] != 110 || q[2] != 1 {
+		t.Fatalf("guardada: q=%v motivo=%q", q, motivo)
+	}
+	if p := subitensPainel(c, -1, "LA"); p[0]["quantidadeGrupo"] != 110.0 {
+		t.Errorf("painel: %v", p[0]["quantidadeGrupo"])
+	}
+}

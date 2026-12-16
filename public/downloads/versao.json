@@ -1,9 +1,10 @@
 {
-  "versao": "3.1.55",
+  "versao": "3.1.56",
   "data": "2026-12-16",
   "novidades": [
-    "Mac: o Montzion passa a ter navegador próprio, com nome e ícone do Montzion no Dock (antes aparecia um segundo Chrome igual ao seu). Na primeira abertura ele baixa o navegador (cerca de 200 MB, uma vez só) e, enquanto isso, abre pelo Chrome.",
-    "Windows: nenhuma mudança (pode atualizar quando quiser)."
+    "Disputa por grupo: quando o Compras.gov.br não manda a quantidade dos itens do grupo, o robô agora descobre sozinho (pelos totais do grupo ou pela lista de itens) e volta a dar lance no grupo.",
+    "Windows: corrigido um laço na janela do gov.br quando o gov.br caía (a página de aviso tentava abrir milhares de vezes e enchia o diagnóstico).",
+    "Mac: navegador próprio do Montzion (sem segundo Chrome no Dock)."
   ],
-  "mac": "3.1.55"
+  "mac": "3.1.56"
 }

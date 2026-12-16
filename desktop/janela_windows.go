@@ -587,6 +587,15 @@ func (a *aplicativo) ligarWeb(j *janelaWeb) {
 					return 0
 				}
 				levou := time.Since(j.navInicio).Milliseconds()
+				if ok == 0 && (strings.HasPrefix(j.navURI, "data:") || strings.HasPrefix(j.navURI, "about:")) {
+					// A própria página de erro do Montzion (ou uma em branco) que não terminou de abrir: NÃO é o
+					// gov.br falhando. Antes isso mostrava a página de erro de novo, que falhava de novo: um laço de
+					// milhares de tentativas por minuto (visto num diagnóstico real).
+					if !paginaPropriaFalhou.Swap(true) {
+						registrarLog("janela do Compras.gov.br: a página do Montzion não terminou de abrir (erro %d); ignorado", status)
+					}
+					return 0
+				}
 				if ok != 0 {
 					if f := j.fonte(); strings.HasPrefix(f, "http") {
 						falhasCompras.Store(0) // carregou uma página de verdade: zera as tentativas
@@ -597,6 +606,13 @@ func (a *aplicativo) ligarWeb(j *janelaWeb) {
 				case 6, 7, 9, 10, 11, 12, 13, 16: // sem resposta, tempo esgotado, conexão caiu/recusada, DNS, inesperado
 					// Em vez da página de erro do Edge (cujo "Atualizar" reabre o link vencido do gov.br), mostra a
 					// página do Montzion, que tenta de novo sozinha pela página de login, com espera crescente.
+					// No máximo uma página de erro a cada 3 s (a página já tenta de novo sozinha, com espera crescente).
+					agoraMs := time.Now().UnixMilli()
+					if agoraMs-ultimaPaginaErro.Load() < 3000 {
+						return 0
+					}
+					ultimaPaginaErro.Store(agoraMs)
+					paginaPropriaFalhou.Store(false)
 					n := falhasCompras.Add(1)
 					registrarLog("janela do Compras.gov.br: página não carregou (erro %d, tentativa %d) em %d ms: %s", status, n, levou, semValores(j.navURI))
 					go func() {

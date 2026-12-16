@@ -56,6 +56,10 @@ type compraMotor struct {
 	subLidos map[int]time.Time
 	subLendo map[int]bool
 	subErro  map[int]string
+	// Quantidade de cada item do grupo (grupo → item → quantidade) quando a sala de disputa não manda: lida da
+	// lista de itens do grupo (fase externa) ou deduzida dos totais do grupo. Não muda durante a disputa.
+	subQtd      map[int]map[int]float64
+	subQtdBusca map[int]time.Time
 	// Quando o robô deu os últimos lances em cada grupo (o total do grupo no Compras pode demorar um instante).
 	grupoEnviado map[int]time.Time
 }

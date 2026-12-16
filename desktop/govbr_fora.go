@@ -19,8 +19,12 @@ import (
 
 var (
 	falhasCompras atomic.Int64
-	paginaErroMu  sync.Mutex
-	paginaErro    string
+	// Quando a última página de erro foi mostrada (ms) e se a própria página do Montzion já falhou ao abrir (para
+	// registrar uma vez só).
+	ultimaPaginaErro    atomic.Int64
+	paginaPropriaFalhou atomic.Bool
+	paginaErroMu        sync.Mutex
+	paginaErro          string
 )
 
 func guardarPaginaErro(h string) {

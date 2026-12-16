@@ -41,7 +41,7 @@ func unitarioDe(v any) *float64 {
 }
 
 func quantidadeDe(b map[string]any) float64 {
-	for _, k := range []string{"quantidade", "quantidadeSolicitada", "quantidadeItem"} {
+	for _, k := range []string{"quantidade", "quantidadeSolicitada", "quantidadeItem", "quantidadeOfertada"} {
 		if q := numeroDe(b[k]); q != nil && *q > 0 {
 			return *q
 		}
@@ -275,13 +275,18 @@ func (m *motor) avaliarGrupo(compra string, grupo int, k string) {
 		numeros = append(numeros, n)
 	}
 	sort.Ints(numeros)
+	quantidades, faltaQtd := m.quantidadesGrupo(c, grupo, numeros, e, agora)
+	if faltaQtd != "" {
+		msg(faltaQtd)
+		return
+	}
 	var linhas []linhaGrupo
 	total, minimoTotal := 0.0, 0.0
 	semMinimo, semLance := []string{}, []string{}
 	for _, n := range numeros {
 		b := subs[n].bruto
 		ci := m.config[chaveItem(compra, n)]
-		q := quantidadeDe(b)
+		q := quantidades[n]
 		nosso := unitarioDe(b["melhorValorFornecedor"])
 		if nosso == nil {
 			semLance = append(semLance, strconv.Itoa(n))
@@ -290,10 +295,6 @@ func (m *motor) avaliarGrupo(compra string, grupo int, k string) {
 		if ci.Minimo == nil || !(*ci.Minimo > 0) {
 			semMinimo = append(semMinimo, strconv.Itoa(n))
 			continue
-		}
-		if q <= 0 {
-			msg(fmt.Sprintf("Item %d do grupo sem quantidade: o robô não calcula o total do grupo", n))
-			return
 		}
 		ei := lerItem(b)
 		if ei.Variacao == nil {
@@ -422,8 +423,182 @@ func subitensPainel(c *compraMotor, grupo int, fase string) []map[string]any {
 		if u := unitarioDe(subs[n].bruto["melhorValorGeral"]); u != nil {
 			copia["melhorUnitario"] = *u
 		}
-		copia["quantidadeGrupo"] = quantidadeDe(subs[n].bruto)
+		q := quantidadeDe(subs[n].bruto)
+		if q <= 0 && c.subQtd != nil {
+			q = c.subQtd[grupo][n]
+		}
+		copia["quantidadeGrupo"] = q
 		lista = append(lista, copia)
 	}
 	return lista
+}
+
+// quantidadesGrupo (com m.mu travado): a quantidade de cada item do grupo. A sala de disputa às vezes não manda a
+// quantidade dos itens do grupo (visto no diagnóstico real: só os valores unitários). Aí, nesta ordem: a quantidade
+// já guardada; a deduzida dos totais do grupo (o nosso total e o melhor batem com unitário × quantidade); a lida da
+// lista de itens do grupo no Compras.gov.br (em segundo plano). Devolve o motivo quando ainda falta alguma.
+func (m *motor) quantidadesGrupo(c *compraMotor, grupo int, numeros []int, e estadoItem, agora time.Time) (map[int]float64, string) {
+	subs := c.subitens[grupo]
+	q := make(map[int]float64, len(numeros))
+	falta := []int{}
+	for _, n := range numeros {
+		v := quantidadeDe(subs[n].bruto)
+		if v <= 0 && c.subQtd != nil {
+			v = c.subQtd[grupo][n]
+		}
+		if v <= 0 {
+			falta = append(falta, n)
+		}
+		q[n] = v
+	}
+	if len(falta) == 0 {
+		return q, ""
+	}
+	if len(falta) == len(numeros) && e.Nosso != nil {
+		nossos, melhores := make([]float64, len(numeros)), make([]float64, len(numeros))
+		ok := true
+		for i, n := range numeros {
+			a, b := unitarioDe(subs[n].bruto["melhorValorFornecedor"]), unitarioDe(subs[n].bruto["melhorValorGeral"])
+			if a == nil || b == nil {
+				ok = false
+				break
+			}
+			nossos[i], melhores[i] = *a, *b
+		}
+		melhorTotal := 0.0
+		if e.Melhor != nil {
+			melhorTotal = *e.Melhor
+		}
+		if ok {
+			if d := deduzirQuantidades(nossos, melhores, *e.Nosso, melhorTotal); d != nil {
+				c.guardarQuantidades(grupo, numeros, d)
+				partes := make([]string, len(numeros))
+				for i, n := range numeros {
+					q[n] = d[i]
+					partes[i] = fmt.Sprintf("item %d: %g", n, d[i])
+				}
+				registrarLog("robô: grupo %d da compra %s: quantidades deduzidas dos totais do grupo (%s)", grupo, mascararNumeros(c.chave), strings.Join(partes, ", "))
+				return q, ""
+			}
+		}
+	}
+	if c.subQtdBusca == nil {
+		c.subQtdBusca = map[int]time.Time{}
+	}
+	ultima, tentou := c.subQtdBusca[grupo]
+	if !tentou || agora.Sub(ultima) > 2*time.Minute {
+		c.subQtdBusca[grupo] = agora
+		go m.lerQuantidadesGrupo(c.chave, grupo)
+		return nil, "Lendo a quantidade dos itens do grupo…"
+	}
+	if agora.Sub(ultima) < 15*time.Second {
+		return nil, "Lendo a quantidade dos itens do grupo…"
+	}
+	return nil, fmt.Sprintf("Item %d do grupo sem quantidade: o robô não calcula o total do grupo (tentando ler de novo)", falta[0])
+}
+
+func (c *compraMotor) guardarQuantidades(grupo int, numeros []int, qs []float64) {
+	if c.subQtd == nil {
+		c.subQtd = map[int]map[int]float64{}
+	}
+	if c.subQtd[grupo] == nil {
+		c.subQtd[grupo] = map[int]float64{}
+	}
+	for i, n := range numeros {
+		c.subQtd[grupo][n] = qs[i]
+	}
+}
+
+// deduzirQuantidades: as quantidades (inteiras) que fazem o nosso total e o melhor total do grupo baterem com
+// unitário × quantidade. Um item: total ÷ unitário. Dois itens: as duas somas (nosso e melhor) formam um sistema
+// com uma só solução. Só aceita quantidades inteiras e positivas que confiram as duas somas; senão nil (ex.: o
+// melhor do grupo é de outra empresa e os melhores por item são de empresas diferentes).
+func deduzirQuantidades(nossos, melhores []float64, nossoTotal, melhorTotal float64) []float64 {
+	inteiro := func(x float64) (float64, bool) {
+		r := math.Round(x)
+		return r, r >= 1 && math.Abs(x-r) < 0.01
+	}
+	confere := func(qs []float64) bool {
+		sn, sm := 0.0, 0.0
+		for i := range qs {
+			sn += nossos[i] * qs[i]
+			sm += melhores[i] * qs[i]
+		}
+		return math.Abs(sn-nossoTotal) < 0.05 && (melhorTotal <= 0 || math.Abs(sm-melhorTotal) < 0.05)
+	}
+	switch len(nossos) {
+	case 1:
+		if nossos[0] <= 0 {
+			return nil
+		}
+		q, ok := inteiro(nossoTotal / nossos[0])
+		if ok && math.Abs(nossos[0]*q-nossoTotal) < 0.05 {
+			return []float64{q}
+		}
+	case 2:
+		if melhorTotal <= 0 {
+			return nil
+		}
+		det := nossos[0]*melhores[1] - nossos[1]*melhores[0]
+		if math.Abs(det) < 1e-6 {
+			return nil // o nosso e o melhor são proporcionais (ex.: somos o 1º): não dá para separar
+		}
+		q1, ok1 := inteiro((nossoTotal*melhores[1] - nossos[1]*melhorTotal) / det)
+		q2, ok2 := inteiro((nossos[0]*melhorTotal - melhores[0]*nossoTotal) / det)
+		if ok1 && ok2 && confere([]float64{q1, q2}) {
+			return []float64{q1, q2}
+		}
+	}
+	return nil
+}
+
+// lerQuantidadesGrupo: a quantidade de cada item do grupo pela lista de itens do grupo (a mesma que a sala oficial
+// usa fora da disputa). Uma leitura por grupo; a quantidade não muda durante a disputa.
+func (m *motor) lerQuantidadesGrupo(compra string, grupo int) {
+	caminho := fmt.Sprintf("/comprasnet-fase-externa/v1/compras/%s/itens/%d/itens-grupo", url.PathEscape(compra), grupo)
+	r, err := m.consultarDireto("GET", caminho, "tamanhoPagina=100&pagina=0", true, nil, "")
+	if err != nil || r.Status != 200 {
+		registrarLog("robô: quantidades do grupo %d da compra %s: %d %v", grupo, mascararNumeros(compra), r.Status, err)
+		return
+	}
+	lista := listaJSON(string(r.Corpo))
+	if len(lista) == 1 {
+		if itens, ok := lista[0]["itens"].([]any); ok { // resposta paginada {itens: [...]}
+			lista = nil
+			for _, x := range itens {
+				if mm, ok := x.(map[string]any); ok {
+					lista = append(lista, mm)
+				}
+			}
+		}
+	}
+	numeros, qs := []int{}, []float64{}
+	for _, b := range lista {
+		n := numeroDe(b["numero"])
+		if n == nil || *n <= 0 {
+			continue
+		}
+		if q := quantidadeDe(b); q > 0 {
+			numeros = append(numeros, int(*n))
+			qs = append(qs, q)
+		}
+	}
+	if len(numeros) == 0 {
+		campos := []string{}
+		if len(lista) > 0 {
+			for k := range lista[0] {
+				campos = append(campos, k)
+			}
+			sort.Strings(campos)
+		}
+		registrarLog("robô: quantidades do grupo %d da compra %s: %d itens, nenhum com quantidade (campos: %s)", grupo, mascararNumeros(compra), len(lista), strings.Join(campos, ", "))
+		return
+	}
+	m.mu.Lock()
+	if c := m.compras[compra]; c != nil {
+		c.guardarQuantidades(grupo, numeros, qs)
+	}
+	m.mu.Unlock()
+	registrarLog("robô: quantidades do grupo %d da compra %s lidas: %d itens", grupo, mascararNumeros(compra), len(numeros))
+	m.avaliar(chaveItem(compra, grupo))
 }
