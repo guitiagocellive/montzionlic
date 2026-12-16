@@ -109,6 +109,10 @@ def main():
         "NSHighResolutionCapable": True,
         "NSHumanReadableCopyright": "Montzion - gestão de licitações",
         "CFBundleURLTypes": [{"CFBundleURLName": "Montzion", "CFBundleURLSchemes": ["montzion"]}],
+        # As páginas (gov.br, Compras.gov.br) abrem como no Safari: sem isso o macOS aplica aos sites dentro do
+        # aplicativo a regra de segurança dos aplicativos (ATS) e recusa sites do governo com criptografia mais antiga
+        # ("A TLS error caused the secure connection to fail"). Vale só para o conteúdo das páginas.
+        "NSAppTransportSecurity": {"NSAllowsArbitraryLoadsInWebContent": True},
     }
     with open(os.path.join(app, "Contents", "Info.plist"), "wb") as f:
         plistlib.dump(info, f)

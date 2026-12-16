@@ -1,13 +1,13 @@
 {
-  "versao": "3.1.65",
+  "versao": "3.1.66",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: corrigido \"A TLS error caused the secure connection to fail\" — os sites do governo com criptografia mais antiga abrem como no Safari. A página de erro passa a mostrar qual site não carregou.",
     "Mac: o Montzion agora é um aplicativo do próprio Mac, sem Google Chrome: janela própria com o motor do sistema (o mesmo do Safari), um ícone só no Dock, menus (copiar, colar, recarregar) e a janela do gov.br dentro dele. Não baixa mais navegador nenhum.",
     "Mac: o navegador baixado pelas versões anteriores (~200 MB) é apagado sozinho.",
-    "Mac: se o Montzion não conseguir abrir a janela dele, ele mostra na plataforma o aviso com o motivo e o botão \"Copiar diagnóstico\" (o diagnóstico também já vai copiado para colar na conversa com o suporte).",
-    "Acompanhamento: o chat de licitação em grupo mostra as mensagens do pregoeiro."
+    "Mac: se o Montzion não conseguir abrir a janela dele, ele mostra na plataforma o aviso com o motivo e o botão \"Copiar diagnóstico\" (o diagnóstico também já vai copiado para colar na conversa com o suporte)."
   ],
-  "mac": "3.1.65",
-  "windowsSha256": "2bf24ae5aa258db3a2f2196c41c55ef04104a56225bef0dfe8aa4e9f1fcdab7c",
-  "macSha256": "3e05aadda97f74aab7e14c087f8b5764897a55594e39ec062146c590909fa49f"
+  "mac": "3.1.66",
+  "windowsSha256": "9fb3860b768f7c12fbbd4af8f81cbbd5405180a9746d7a783f9e979c6820a099",
+  "macSha256": "ba9d39f59bbd0f379276050d851f360627ec817abd379f3db28a10b465ef6062"
 }

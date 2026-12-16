@@ -986,7 +986,12 @@ func (a *appMac) falhouNavegacao(web, erro objc.ID) {
 	n := a.falhas[j.id]
 	a.mu.Unlock()
 	motivo := textoGo(erro.Send(sel("localizedDescription")))
-	registrarLog("janela do Mac (%s): página não carregou (erro %d, tentativa %d): %s", j.tipo, codigo, n, motivo)
+	site := destino
+	if u, err := url.Parse(destino); err == nil && u.Host != "" {
+		site = u.Host
+	}
+	motivo = fmt.Sprintf("%s (%s, erro %d)", motivo, site, codigo)
+	registrarLog("janela do Mac (%s): página não carregou (tentativa %d): %s", j.tipo, n, motivo)
 	if n > 30 {
 		return // não fica tentando para sempre
 	}
