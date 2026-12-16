@@ -1762,6 +1762,15 @@ func (m *motor) Painel() any {
 				copia["tempoRestanteEmSegundos"] = *e.RestanteSeg
 			}
 			if n < 0 && len(c.subitens[n]) > 0 {
+				if c.semQuantidade(n) {
+					// A tela também precisa da quantidade (total do grupo e mínimo do grupo), mesmo com o robô parado.
+					nums := make([]int, 0, len(c.subitens[n]))
+					for sn := range c.subitens[n] {
+						nums = append(nums, sn)
+					}
+					sort.Ints(nums)
+					c.deduzirQuantidadesGrupo(n, nums, e)
+				}
 				copia["subitens"] = subitensPainel(c, n, e.Fase)
 			}
 			if e.Situacao != "" {

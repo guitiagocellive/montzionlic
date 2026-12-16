@@ -454,33 +454,11 @@ func (m *motor) quantidadesGrupo(c *compraMotor, grupo int, numeros []int, e est
 	if len(falta) == 0 {
 		return q, ""
 	}
-	if len(falta) == len(numeros) && e.Nosso != nil {
-		nossos, melhores := make([]float64, len(numeros)), make([]float64, len(numeros))
-		ok := true
-		for i, n := range numeros {
-			a, b := unitarioDe(subs[n].bruto["melhorValorFornecedor"]), unitarioDe(subs[n].bruto["melhorValorGeral"])
-			if a == nil || b == nil {
-				ok = false
-				break
-			}
-			nossos[i], melhores[i] = *a, *b
+	if c.deduzirQuantidadesGrupo(grupo, numeros, e) {
+		for _, n := range numeros {
+			q[n] = c.subQtd[grupo][n]
 		}
-		melhorTotal := 0.0
-		if e.Melhor != nil {
-			melhorTotal = *e.Melhor
-		}
-		if ok {
-			if d := deduzirQuantidades(nossos, melhores, *e.Nosso, melhorTotal); d != nil {
-				c.guardarQuantidades(grupo, numeros, d)
-				partes := make([]string, len(numeros))
-				for i, n := range numeros {
-					q[n] = d[i]
-					partes[i] = fmt.Sprintf("item %d: %g", n, d[i])
-				}
-				registrarLog("robô: grupo %d da compra %s: quantidades deduzidas dos totais do grupo (%s)", grupo, mascararNumeros(c.chave), strings.Join(partes, ", "))
-				return q, ""
-			}
-		}
+		return q, ""
 	}
 	if c.subQtdBusca == nil {
 		c.subQtdBusca = map[int]time.Time{}
@@ -495,6 +473,51 @@ func (m *motor) quantidadesGrupo(c *compraMotor, grupo int, numeros []int, e est
 		return nil, "Lendo a quantidade dos itens do grupo…"
 	}
 	return nil, fmt.Sprintf("Item %d do grupo sem quantidade: o robô não calcula o total do grupo (tentando ler de novo)", falta[0])
+}
+
+// deduzirQuantidadesGrupo (com m.mu travado): quando nenhum item do grupo veio com quantidade, deduz dos totais
+// do grupo e guarda. Devolve true se deduziu.
+func (c *compraMotor) deduzirQuantidadesGrupo(grupo int, numeros []int, e estadoItem) bool {
+	subs := c.subitens[grupo]
+	if e.Nosso == nil || len(numeros) == 0 {
+		return false
+	}
+	nossos, melhores := make([]float64, len(numeros)), make([]float64, len(numeros))
+	for i, n := range numeros {
+		if subs[n] == nil || quantidadeDe(subs[n].bruto) > 0 {
+			return false
+		}
+		a, b := unitarioDe(subs[n].bruto["melhorValorFornecedor"]), unitarioDe(subs[n].bruto["melhorValorGeral"])
+		if a == nil || b == nil {
+			return false
+		}
+		nossos[i], melhores[i] = *a, *b
+	}
+	melhorTotal := 0.0
+	if e.Melhor != nil {
+		melhorTotal = *e.Melhor
+	}
+	d := deduzirQuantidades(nossos, melhores, *e.Nosso, melhorTotal)
+	if d == nil {
+		return false
+	}
+	c.guardarQuantidades(grupo, numeros, d)
+	partes := make([]string, len(numeros))
+	for i, n := range numeros {
+		partes[i] = fmt.Sprintf("item %d: %g", n, d[i])
+	}
+	registrarLog("robô: grupo %d da compra %s: quantidades deduzidas dos totais do grupo (%s)", grupo, mascararNumeros(c.chave), strings.Join(partes, ", "))
+	return true
+}
+
+// semQuantidade (com m.mu travado): algum item do grupo ainda sem quantidade (nem da sala, nem guardada).
+func (c *compraMotor) semQuantidade(grupo int) bool {
+	for n, s := range c.subitens[grupo] {
+		if quantidadeDe(s.bruto) <= 0 && (c.subQtd == nil || c.subQtd[grupo][n] <= 0) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *compraMotor) guardarQuantidades(grupo int, numeros []int, qs []float64) {

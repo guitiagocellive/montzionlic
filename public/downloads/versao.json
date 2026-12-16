@@ -1,10 +1,10 @@
 {
-  "versao": "3.1.56",
+  "versao": "3.1.57",
   "data": "2026-12-16",
   "novidades": [
-    "Disputa por grupo: quando o Compras.gov.br não manda a quantidade dos itens do grupo, o robô agora descobre sozinho (pelos totais do grupo ou pela lista de itens) e volta a dar lance no grupo.",
-    "Windows: corrigido um laço na janela do gov.br quando o gov.br caía (a página de aviso tentava abrir milhares de vezes e enchia o diagnóstico).",
-    "Mac: navegador próprio do Montzion (sem segundo Chrome no Dock)."
+    "Disputa por grupo: a quantidade dos itens do grupo aparece já com o robô parado (antes só depois de ligar), e o total e o mínimo do grupo ficam certos na tela.",
+    "Windows: logo depois de atualizar, se a janela do Montzion não abrir na primeira tentativa (o Montzion antigo ainda fechando), ele tenta de novo sozinho em vez de abrir pelo Edge.",
+    "Grupo sem quantidade enviada pelo Compras.gov.br e laço da página de aviso do gov.br corrigidos (3.1.56)."
   ],
-  "mac": "3.1.56"
+  "mac": "3.1.57"
 }

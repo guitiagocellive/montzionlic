@@ -46,6 +46,7 @@ const (
 	wmRecarregarCompras = wmApp + 4
 	wmPaginaErroCompras = wmApp + 5
 	wmAbrirCaminho      = wmApp + 6
+	wmRefazerAmbiente   = wmApp + 7
 	wsOverlapped        = 0x00CF0000 // WS_OVERLAPPEDWINDOW
 	cwUseDefault        = 0x80000000
 	swHide              = 0
@@ -255,6 +256,9 @@ type aplicativo struct {
 	configura  configPonte
 	falhaAntes error // erro do WebView2 antes de mostrar a plataforma
 	mostrou    bool
+	// Primeira abertura que falhou porque o motor anterior (WebView2) ainda estava saindo: tenta de novo.
+	refazerAmbiente    func()
+	tentativasAmbiente int
 }
 
 var app *aplicativo
@@ -296,6 +300,11 @@ func (a *aplicativo) procedimento(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case wmEsconder:
 		if a.compras != nil {
 			a.compras.esconder()
+		}
+		return 0
+	case wmRefazerAmbiente:
+		if a.refazerAmbiente != nil {
+			a.refazerAmbiente()
 		}
 		return 0
 	case wmPaginaErroCompras:
@@ -780,6 +789,22 @@ func janelaNativa(cfg configPonte, portaDepuracao int, aoAbrir func()) error {
 	app.janelas[hwnd] = principal
 	app.principal = principal
 	principal.aoCarregar = func(erro error) {
+		if erro != nil && !app.mostrou && app.tentativasAmbiente < 3 {
+			// Logo depois de atualizar, o motor do Montzion antigo pode ainda estar saindo e segurando a pasta de
+			// dados: o WebView2 recusa a janela (ex.: 0x8007139F) e antes o Montzion caía para a janela do Edge.
+			// Espera um pouco e tenta de novo, com um motor novo.
+			app.tentativasAmbiente++
+			registrarLog("janela própria: %v; tentando de novo em 3 s (tentativa %d)", erro, app.tentativasAmbiente)
+			if app.ambiente != 0 {
+				release(app.ambiente)
+				app.ambiente = 0
+			}
+			go func() {
+				time.Sleep(3 * time.Second)
+				procPostMessage.Call(hwnd, wmRefazerAmbiente, 0, 0)
+			}()
+			return
+		}
 		if erro != nil {
 			app.falhaAntes = erro
 			procDestroyWindow.Call(hwnd)
@@ -813,6 +838,12 @@ func janelaNativa(cfg configPonte, portaDepuracao int, aoAbrir func()) error {
 	if hr, _, _ := criarAmbiente.Call(0, utf16(dados), 0, aoAmbiente); falhou(hr) {
 		procDestroyWindow.Call(hwnd)
 		return fmt.Errorf("%w (0x%08X)", errSemWebView2, uint32(hr))
+	}
+	app.refazerAmbiente = func() {
+		if hr, _, _ := criarAmbiente.Call(0, utf16(dados), 0, aoAmbiente); falhou(hr) {
+			app.tentativasAmbiente = 99
+			principal.aoCarregar(fmt.Errorf("%w (0x%08X)", errSemWebView2, uint32(hr)))
+		}
 	}
 
 	var m mensagemWin
