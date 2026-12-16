@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -99,6 +100,8 @@ type appNavegador struct {
 	cfg       configPonte
 	sistema   string   // "mac"
 	extras    []string // argumentos a mais para o navegador (testes)
+	// abrirFora: abre um link no navegador padrão da pessoa (Mac: "open"). nil = links abrem como o Chrome quiser.
+	abrirFora func(endereco string)
 	cmd       *exec.Cmd
 	mu        sync.Mutex
 	cdp       *clienteCDP
@@ -177,6 +180,7 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 			p.scriptCompras = scriptPopupsCompras
 			p.abrirCompras = p.abrirComprasNavegador
 			p.esconderCompras = p.esconderComprasNavegador
+			p.abrirFora = a.abrirFora
 			go a.vigiarJanela(cdp)
 			if err := p.Rodar(); err != nil {
 				registrarLog("ponte do robô parou: %v", err)
@@ -475,6 +479,72 @@ func mandarPedido(pedido string, espera time.Duration) bool {
 		resposta, _ := bufio.NewReader(c).ReadString('\n')
 		return resposta == "ok\n"
 	}
+	return true
+}
+
+// janelaNovaDaPlataforma: no Chrome em modo aplicativo, cada link da plataforma com target=_blank (ou window.open)
+// abria OUTRA janela do Chrome — no Mac elas iam se acumulando e pesando o computador. Como o Windows faz com a
+// janela própria: página da plataforma abre na própria janela; site de fora (PNCP, portais, WhatsApp) vai para o
+// navegador padrão da pessoa. Janelas do gov.br/Compras.gov.br (precisam da sessão do Montzion) e arquivos
+// (blob:, data:) continuam abrindo. Devolve true quando a janela nova foi tratada aqui (e fechada).
+func (p *ponte) janelaNovaDaPlataforma(metodo string, t infoAlvo) bool {
+	if t.Type != "page" {
+		return false
+	}
+	p.mu.Lock()
+	if p.novasJanela == nil {
+		p.novasJanela = map[string]bool{}
+	}
+	if metodo == "Target.targetCreated" {
+		abridor := p.alvos[t.OpenerID]
+		if t.OpenerID == "" || abridor == nil || abridor.tipo != "plataforma" {
+			p.mu.Unlock()
+			return false
+		}
+		p.novasJanela[t.TargetID] = true
+	} else if !p.novasJanela[t.TargetID] {
+		p.mu.Unlock()
+		return false
+	}
+	// Ainda sem endereço (about:blank): espera o próximo aviso, com o endereço de verdade.
+	if t.URL == "" || strings.HasPrefix(t.URL, "about:") {
+		p.mu.Unlock()
+		return true
+	}
+	delete(p.novasJanela, t.TargetID)
+	var plataforma *sessaoAlvo
+	for _, a := range p.alvos {
+		if a.tipo == "plataforma" {
+			plataforma = a
+			break
+		}
+	}
+	p.mu.Unlock()
+	u, err := url.Parse(t.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false // arquivo (blob:, data:) ou outro esquema: deixa abrir
+	}
+	if p.tipoDe(t.URL) != "" && p.tipoDe(t.URL) != "plataforma" {
+		return false // gov.br / Compras.gov.br: continua numa janela do Montzion, com a sessão
+	}
+	fechar := func() {
+		go func() { _, _ = p.cdp.Chamar("", "Target.closeTarget", mapa{"targetId": t.TargetID}, 5*time.Second) }()
+	}
+	if p.tipoDe(t.URL) == "plataforma" {
+		if plataforma != nil {
+			registrarLog("janela nova da plataforma aberta na própria janela: %s", semValores(t.URL))
+			go func() {
+				_, _ = p.cdp.Chamar(plataforma.sessao, "Page.navigate", mapa{"url": t.URL}, 10*time.Second)
+				mostrarJanela(p.cdp, plataforma.alvo)
+			}()
+			fechar()
+			return true
+		}
+		return false
+	}
+	registrarLog("link externo aberto no navegador padrão: %s", semValores(t.URL))
+	p.abrirFora(t.URL)
+	fechar()
 	return true
 }
 

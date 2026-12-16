@@ -83,6 +83,10 @@ type ponte struct {
 	scriptPlataforma string
 	// Modo navegador (Mac): script posto nas janelas do gov.br/Compras (pop-ups abrem na própria janela).
 	scriptCompras string
+	// Modo navegador (Mac): abre um endereço no navegador padrão da pessoa. Com ele, link da plataforma que abriria
+	// janela nova (target=_blank, window.open) não vira mais outra janela do Chrome do Montzion (ver janelaNovaDaPlataforma).
+	abrirFora     func(endereco string)
+	novasJanela   map[string]bool // janelas novas abertas pela plataforma, esperando o endereço
 	motor         *motor
 	recargasLogin []time.Time // recargas da página de login do gov.br que abriu quebrada (sem estilo/captcha)
 	criadaEm      time.Time   // a ponte religada leva alguns segundos para reencontrar as janelas
@@ -177,6 +181,7 @@ type infoAlvo struct {
 	TargetID string `json:"targetId"`
 	Type     string `json:"type"`
 	URL      string `json:"url"`
+	OpenerID string `json:"openerId,omitempty"`
 }
 
 func (p *ponte) verAlvo(t infoAlvo) {
@@ -356,6 +361,9 @@ func (p *ponte) tratarEvento(m mensagemCDP) {
 			TargetInfo infoAlvo `json:"targetInfo"`
 		}
 		if json.Unmarshal(m.Params, &v) == nil {
+			if p.abrirFora != nil && p.janelaNovaDaPlataforma(m.Method, v.TargetInfo) {
+				return // a janela nova virou navegação na própria janela ou foi para o navegador padrão
+			}
 			p.verAlvo(v.TargetInfo)
 		}
 	case "Target.targetDestroyed", "Target.detachedFromTarget":

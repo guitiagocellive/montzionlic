@@ -108,7 +108,7 @@ func rodarFundo(caminho string) {
 	if caminho != "" {
 		cfg.Plataforma = endereco + caminho
 	}
-	a := &appNavegador{navegador: navegador, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "mac"}
+	a := &appNavegador{navegador: navegador, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador}
 	if err := rodarAppNavegador(a, trava); err != nil {
 		registrarLog("%v", err)
 		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")

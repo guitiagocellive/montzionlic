@@ -28,7 +28,9 @@ func main() {
 		cfg.Plataforma = valorOu("MONTZION_ENDERECO", cfg.Plataforma)
 		cfg.Compras = valorOu("MONTZION_COMPRAS", cfg.Compras)
 		cfg.Login, cfg.Portal = os.Getenv("MONTZION_LOGIN"), os.Getenv("MONTZION_PORTAL")
-		a := &appNavegador{navegador: nav, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "linux", extras: strings.Fields(os.Getenv("MONTZION_NAVEGADOR_ARGS"))}
+		a := &appNavegador{navegador: nav, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "linux", extras: strings.Fields(os.Getenv("MONTZION_NAVEGADOR_ARGS")),
+			// Teste: em vez de abrir o navegador padrão, só registra (o teste confere no registro).
+			abrirFora: func(e string) { registrarLog("teste: abriria no navegador padrão: %s", e) }}
 		if err := rodarAppNavegador(a, trava); err != nil {
 			fmt.Println("erro:", err)
 			os.Exit(1)
