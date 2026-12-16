@@ -396,12 +396,19 @@ export function ItemCompras({
           </strong>
           <span className="cn-status">{estado.momento || item.etapa || item.situacao || "—"}</span>
         </div>
-        <dl className="cn-item-qtd">
-          <dt>Qtde solicitada</dt>
-          <dd>{item.quantidade ?? "—"}</dd>
-          <dt>Valor estimado (unitário)</dt>
-          <dd>{item.valorEstimado != null ? moeda4(item.valorEstimado) : "Não informado"}</dd>
-        </dl>
+        {item.numero < 0 ? (
+          <dl className="cn-item-qtd">
+            <dt>Grupo</dt>
+            <dd>os itens e os valores ficam em Proposta</dd>
+          </dl>
+        ) : (
+          <dl className="cn-item-qtd">
+            <dt>Qtde solicitada</dt>
+            <dd>{item.quantidade ?? "—"}</dd>
+            <dt>Valor estimado (unitário)</dt>
+            <dd>{item.valorEstimado != null ? moeda4(item.valorEstimado) : "Não informado"}</dd>
+          </dl>
+        )}
         <div className="cn-item-acoes">
           {participa && (
             <button
@@ -505,7 +512,7 @@ export function ItemCompras({
               {() => (
                 <Estado carregando={dados.carregando && !minha} erro={minha ? "" : dados.erro} recarregar={dados.recarregar}>
                   {minha ? (
-                    <DadosProposta p={minha} quantidadeItem={item.quantidade} />
+                    <DadosProposta p={minha} quantidadeItem={item.quantidade} grupo={{ compra, numero: item.numero }} />
                   ) : (
                     <p className="texto-fraco">O Compras.gov.br ainda não mostra a sua proposta deste item{dados.dados?.aviso ? `: ${dados.dados.aviso}` : "."}</p>
                   )}
@@ -554,7 +561,8 @@ export function ItemCompras({
 
 const resumir = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function DadosProposta({ p, quantidadeItem }: { p: PropostaEmpresa; quantidadeItem?: number | null }) {
+function DadosProposta({ p, quantidadeItem, grupo }: { p: PropostaEmpresa; quantidadeItem?: number | null; grupo?: { compra: CompraAcomp; numero: number } }) {
+  if (grupo && grupo.numero < 0) return <PropostaDoGrupo p={p} compra={grupo.compra} grupo={grupo.numero} />;
   const q = p.quantidade ?? quantidadeItem ?? null;
   const total = (unit: number | null, informado: number | null) => (informado != null ? informado : unit != null && q != null ? unit * q : null);
   const linha = (rotulo: string, unit: number | null, informado: number | null, destaque = false) => (
@@ -590,6 +598,127 @@ function DadosProposta({ p, quantidadeItem }: { p: PropostaEmpresa; quantidadeIt
           {p.motivo && <span className="motivo-acomp">Motivo: {p.motivo}</span>}
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------- Proposta de um grupo: os totais e os itens de dentro dele (como a tela do Compras.gov.br) ----------
+
+interface SubitemAcomp {
+  numero: number;
+  descricao: string;
+  quantidade: number | null;
+  estimado: number | null;
+  ofertado: number | null;
+  negociado: number | null;
+}
+
+const numeroOuNulo = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+
+/** Valor unitário de um campo de valor do Compras.gov.br ({valorCalculado: {valorUnitario}}, {valorInformado} ou número). */
+function unitarioCompras(v: unknown): number | null {
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const calc = o.valorCalculado;
+    if (calc && typeof calc === "object") return numeroOuNulo((calc as Record<string, unknown>).valorUnitario);
+    return numeroOuNulo(o.valorInformado) ?? numeroOuNulo(o.valorUnitario) ?? numeroOuNulo(calc);
+  }
+  return numeroOuNulo(v);
+}
+
+function listaDaResposta(d: unknown): Record<string, unknown>[] {
+  if (Array.isArray(d)) return d as Record<string, unknown>[];
+  if (d && typeof d === "object") {
+    for (const k of ["itens", "resultado", "content", "subItens", "lista"]) {
+      const v = (d as Record<string, unknown>)[k];
+      if (Array.isArray(v)) return v as Record<string, unknown>[];
+    }
+  }
+  return [];
+}
+
+export function lerSubitemAcomp(x: Record<string, unknown>): SubitemAcomp {
+  const proposta = (x.propostaItem ?? x.proposta ?? {}) as Record<string, unknown>;
+  const valores = (proposta.valores ?? x.valores ?? {}) as Record<string, unknown>;
+  const detalhe = (x.detalhamento ?? {}) as Record<string, unknown>;
+  return {
+    numero: numeroOuNulo(x.numero) ?? 0,
+    descricao: String(x.descricao ?? x.descricaoDetalhada ?? detalhe.descricao ?? x.nome ?? ""),
+    quantidade: numeroOuNulo(x.quantidadeSolicitada ?? x.quantidade),
+    estimado: numeroOuNulo(x.valorEstimadoUnitario ?? x.valorEstimado),
+    ofertado: unitarioCompras(valores.valorPropostaInicialOuLances) ?? unitarioCompras(proposta.valorOfertado) ?? unitarioCompras(x.melhorValorFornecedor),
+    negociado: unitarioCompras(valores.valorNegociado) ?? unitarioCompras(proposta.valorNegociado),
+  };
+}
+
+/** Itens de dentro do grupo, com a proposta da empresa em cada um (e, se a tela da seleção ainda não existir, ao
+ *  menos a quantidade e o valor estimado de cada item). */
+async function carregarItensDoGrupo(compra: CompraAcomp, grupo: number, cnpj: string): Promise<SubitemAcomp[]> {
+  let lista: Record<string, unknown>[] = [];
+  if (cnpj) {
+    try {
+      lista = listaDaResposta(
+        await consultar(`/v1/compras/${compra.chave}/em-selecao-fornecedores/participacoes/${cnpj}/itens/${grupo}/itens-grupo/propostas`, { captcha: false, query: "pagina=0&tamanhoPagina=100" }),
+      );
+    } catch (e) {
+      if (pedidosDemais(e)) throw e;
+    }
+  }
+  if (!lista.length) {
+    lista = listaDaResposta(await consultar(`/v1/compras/${compra.chave}/itens/${grupo}/itens-grupo`, { query: "situacoes=1,2,3,4,5,6,7,8,9,13,14&pagina=0&tamanhoPagina=100" }));
+  }
+  return lista.map(lerSubitemAcomp).filter((s) => s.numero > 0).sort((a, b) => a.numero - b.numero);
+}
+
+function PropostaDoGrupo({ p, compra, grupo }: { p: PropostaEmpresa; compra: CompraAcomp; grupo: number }) {
+  const itens = useCarga(true, () => carregarItensDoGrupo(compra, grupo, p.cnpj), `itens-grupo:${compra.chave}:${grupo}:${p.cnpj}`);
+  const total = (rotulo: string, v: number | null, destaque = false) => (
+    <div className={destaque ? "destaque" : ""}>
+      <span>{rotulo}</span>
+      <strong>{v != null ? moeda4(v) : "—"}</strong>
+    </div>
+  );
+  return (
+    <div className="proposta-grupo-compras">
+      <div className="dados-proposta-compras">
+        {total("Valor proposta (total)", p.totalProposta ?? p.valorProposta)}
+        {total("Valor ofertado (total)", p.totalOfertado ?? p.valorOfertado, p.totalNegociado == null)}
+        {total("Valor negociado (total)", p.totalNegociado ?? p.valorNegociado, p.totalNegociado != null)}
+        {(p.situacao || p.motivo) && (
+          <div className="largura-toda">
+            <span>Situação</span>
+            <strong className={p.desclassificada ? "texto-vermelho" : ""}>{p.situacao || "—"}</strong>
+            {p.motivo && <span className="motivo-acomp">Motivo: {p.motivo}</span>}
+          </div>
+        )}
+      </div>
+      <Estado carregando={itens.carregando} erro={itens.erro} recarregar={itens.recarregar}>
+        {itens.dados && itens.dados.length > 0 ? (
+          <ul className="itens-grupo-compras">
+            {itens.dados.map((s) => (
+              <li key={s.numero}>
+                <strong className="itens-grupo-nome">
+                  {s.numero} &nbsp;{s.descricao.toUpperCase()}
+                </strong>
+                <dl>
+                  <dt>Qtde solicitada</dt>
+                  <dd>{s.quantidade ?? "—"}</dd>
+                  <dt>Valor estimado (unitário)</dt>
+                  <dd>{s.estimado != null ? moeda4(s.estimado) : "—"}</dd>
+                </dl>
+                <dl>
+                  <dt>Valor ofertado (unitário)</dt>
+                  <dd>{s.ofertado != null ? moeda4(s.ofertado) : "—"}</dd>
+                  <dt>Valor negociado (unitário)</dt>
+                  <dd>{s.negociado != null ? moeda4(s.negociado) : "—"}</dd>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="texto-fraco">O Compras.gov.br não mostrou os itens deste grupo agora.</p>
+        )}
+      </Estado>
     </div>
   );
 }
@@ -1380,7 +1509,7 @@ function TodasPropostas({
                   <Secao titulo="Chat" aberta>
                     {() => <Chat compra={compra} item={item} cnpj={cnpj} nomes={nomes} empresa={p} participante={p.cnpj} />}
                   </Secao>
-                  <Secao titulo="Proposta">{() => <DadosProposta p={p} quantidadeItem={item.quantidade} />}</Secao>
+                  <Secao titulo="Proposta">{() => <DadosProposta p={p} quantidadeItem={item.quantidade} grupo={{ compra, numero: item.numero }} />}</Secao>
                   <Secao titulo="Anexos">
                     {() =>
                       minha ? (

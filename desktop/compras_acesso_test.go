@@ -21,6 +21,8 @@ func TestListaFechadaDoFornecedor(t *testing.T) {
 		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/declaracoes", Query: "fundamentoLegal=LEI_14133%20art75"},
 		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/enums"},
 		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/compras/20033806001152026/itens/-1/itens-grupo", Query: "tamanhoPagina=100&pagina=0"},
+		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/compras/20033806001152026/itens/-1/itens-grupo", Query: "situacoes=1,2,3,4,5,6,7,8,9,13,14&pagina=0&tamanhoPagina=100"},
+		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/compras/20033806001152026/em-selecao-fornecedores/participacoes/12345678000199/itens/-1/itens-grupo/propostas", Query: "pagina=0&tamanhoPagina=100"},
 		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/itens/aguardando-abertura-sessao-publica", Captcha: true, Query: "tamanhoPagina=50&pagina=0&size=50&page=0"},
 		{Metodo: "GET", Caminho: "/comprasnet-fase-externa/v1/compras/20033806001152026/itens/aguardando-abertura-sessao-publica/-1/itens-grupo", Query: "tamanhoPagina=100&pagina=0"},
 		{Metodo: "POST", Caminho: "/comprasnet-fase-externa/v1/compras/" + c + "/participacao", Corpo: []byte(`{"declaracaoMeEpp":true}`)},

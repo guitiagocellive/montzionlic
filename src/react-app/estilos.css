@@ -17116,3 +17116,41 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
     max-width: none;
   }
 }
+
+/* Acompanhamento: itens de dentro de um grupo (como a tela "Proposta" do Compras.gov.br) */
+.itens-grupo-compras {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.itens-grupo-compras li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) 1fr 1fr;
+  gap: 8px 18px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--superficie-2);
+}
+.itens-grupo-compras dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 0.82rem;
+}
+.itens-grupo-compras dt {
+  color: var(--texto-fraco);
+}
+.itens-grupo-compras dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .itens-grupo-compras li {
+    grid-template-columns: 1fr;
+  }
+}

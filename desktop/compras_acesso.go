@@ -29,6 +29,8 @@ var leiturasPermitidas = []*regexp.Regexp{
 	regexp.MustCompile(ce + `/v1` + cmp + it + `/(?:propostas|propostas-iniciais)$`),
 	regexp.MustCompile(ce + `/v1` + cmp + `/em-selecao-fornecedores/itens/-?\d{1,5}/propostas$`),
 	regexp.MustCompile(ce + `/v1` + cmp + `/em-selecao-fornecedores/participacoes/` + id + `/itens/-?\d{1,5}/propostas$`),
+	// Itens de dentro de um grupo com a proposta da empresa em cada um (a tela "Proposta" do grupo no Compras.gov.br).
+	regexp.MustCompile(ce + `/v1` + cmp + `/em-selecao-fornecedores/participacoes/` + id + `/itens/-\d{1,5}/itens-grupo/propostas$`),
 	regexp.MustCompile(ce + `/v1` + cmp + it + `/participacoes/` + id + `/(?:anexos|diligencias|diligencias/` + id + `)$`),
 	regexp.MustCompile(ce + `/v2` + cmp + it + `/participacoes/` + id + `/anexos/` + arq + `$`),
 	regexp.MustCompile(ce + `/v2` + cmp + it + `/participacoes/` + id + `/diligencias/anexos-(?:governo|participante)/` + arq + `$`),
