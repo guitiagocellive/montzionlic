@@ -277,6 +277,8 @@ export interface Licitacao {
   /** Apagada do quadro (histórico): quando e por quem. */
   apagada_em?: string | null;
   apagada_por?: number | null;
+  /** Número de controle do PNCP, quando a licitação foi importada de lá. */
+  pncp_id?: string | null;
   id: number;
   etapa: string;
   posicao: number;

@@ -360,7 +360,7 @@ export function DetalheLicitacao({ id, usuario }: { id: number; usuario: Usuario
           </nav>
 
       <div key={aba} className="entrar">
-            {aba === "itens" && <AbaItens licitacaoId={l.id} itens={itens} aoMudar={carregar} />}
+            {aba === "itens" && <AbaItens licitacaoId={l.id} pncpId={l.pncp_id} itens={itens} aoMudar={carregar} />}
             {aba === "arquivos" && (
               <AbaArquivos
                 podeAssinar={podeEditar(usuario.permissoes, "assinatura")}

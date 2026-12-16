@@ -16954,3 +16954,9 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
     grid-template-columns: 1fr;
   }
 }
+
+/* Itens do edital: os que já estão na licitação ficam marcados e apagados */
+.lista-escolher-itens label.ja-na-licitacao {
+  opacity: 0.55;
+  cursor: default;
+}

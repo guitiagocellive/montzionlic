@@ -1,4 +1,4 @@
-import { ChevronDown, ListChecks, Pencil, Plus, Tag, Trash2, TrendingUp } from "lucide-react";
+import { ChevronDown, ListChecks, ListPlus, Pencil, Plus, Tag, Trash2, TrendingUp } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import type { ItemLicitacao } from "../../../shared/tipos";
 import { api, mensagemDeErro } from "../../api";
@@ -7,17 +7,48 @@ import { avisar, CampoArea, Interruptor, Modal, Vazio } from "../../components/U
 import { formatarMoeda, formatarNumero, paraNumero } from "../../formato";
 import { link } from "../../rota";
 import { MarcasDoItem, tituloDoItem } from "./MarcasDoItem";
+import { EscolherItensPncp } from "./EscolherItensPncp";
+import { type ItemPncp, resultadoDoIdPncp } from "../../pncp";
 
 export function AbaItens({
   licitacaoId,
+  pncpId,
   itens,
   aoMudar,
 }: {
   licitacaoId: number;
+  /** Licitação importada do PNCP: dá para puxar mais itens do edital. */
+  pncpId?: string | null;
   itens: ItemLicitacao[];
   aoMudar: () => Promise<void> | void;
 }) {
   const [editando, setEditando] = useState<ItemLicitacao | "novo" | null>(null);
+  const [doEdital, setDoEdital] = useState(false);
+  const resultadoPncp = pncpId ? resultadoDoIdPncp(pncpId) : null;
+
+  // Itens escolhidos no edital: entram na licitação já como "vamos participar".
+  async function adicionarDoEdital(escolhidos: ItemPncp[]) {
+    setDoEdital(false);
+    if (!escolhidos.length) return;
+    try {
+      await api(`/licitacoes/${licitacaoId}/itens`, {
+        corpo: {
+          itens: escolhidos.map((i) => ({
+            numero: i.numero,
+            descricao: i.descricao.slice(0, 4000),
+            quantidade: i.quantidade,
+            unidade: i.unidade,
+            valor_referencia: i.valorUnitario,
+            participar: true,
+          })),
+        },
+      });
+      avisar(`${escolhidos.length} item(ns) do edital adicionado(s) à licitação.`);
+      await aoMudar();
+    } catch (e) {
+      avisar(mensagemDeErro(e), "erro");
+    }
+  }
   const [soParticipar, setSoParticipar] = useState(false);
   const [aberto, setAberto] = useState<number | null>(null);
   const [marcas, setMarcas] = useState<ItemLicitacao | null>(null);
@@ -72,6 +103,11 @@ export function AbaItens({
           </h2>
           <div className="linha-acoes">
             <Interruptor rotulo="Só os que vamos participar" ligado={soParticipar} aoMudar={setSoParticipar} />
+            {resultadoPncp && (
+              <button className="botao secundario" onClick={() => setDoEdital(true)} title="Escolher outros itens do edital (PNCP) para participar">
+                <ListPlus aria-hidden="true" /> Itens do edital
+              </button>
+            )}
             <button className="botao" onClick={() => setEditando("novo")}>
               <Plus aria-hidden="true" /> Adicionar item
             </button>
@@ -160,6 +196,14 @@ export function AbaItens({
       </section>
 
       {marcas?.descricao && <MarcasDoItem descricao={marcas.descricao} codigoCatalogo={null} aoFechar={() => setMarcas(null)} />}
+      {doEdital && resultadoPncp && (
+        <EscolherItensPncp
+          resultado={resultadoPncp}
+          jaNaLicitacao={new Set(itens.map((i) => String(i.numero ?? "").replace(/^0+(?=\d)/, "")))}
+          aoConfirmar={adicionarDoEdital}
+          aoFechar={() => setDoEdital(false)}
+        />
+      )}
       {editando && (
         <ModalItem
           licitacaoId={licitacaoId}

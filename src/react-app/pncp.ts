@@ -521,6 +521,21 @@ export interface ItemPncp {
 
 const baseCompra = (r: Pick<ResultadoPncp, "cnpj" | "ano" | "sequencial">) => `${r.cnpj}/compras/${r.ano}/${r.sequencial}`;
 
+/**
+ * Compra do PNCP a partir do número de controle guardado na licitação ("CNPJ-1-SEQUENCIAL/ANO"), com o que é preciso
+ * para buscar itens e arquivos. Os outros campos ficam vazios. null se o número não estiver nesse formato.
+ */
+export function resultadoDoIdPncp(id: string): ResultadoPncp | null {
+  const m = id.trim().match(/^(\d{14})-\d+-(\d+)\/(\d{4})$/);
+  if (!m) return null;
+  const [, cnpj, seq, ano] = m;
+  return {
+    id, titulo: "", objeto: "", numero: String(Number(seq)), ano, sequencial: String(Number(seq)), cnpj, orgao: "", unidade: "", uasg: "", municipio: "", uf: "",
+    esfera: "", modalidade: "Licitação", modalidadeId: "", modoDisputa: "", situacao: "", srp: false, valorEstimado: null, amparo: "", publicadoEm: null,
+    abertura: null, encerramento: null, linkPncp: "", portal: "", linkPortal: null, informacao: "", cancelado: false,
+  };
+}
+
 export async function listarArquivos(r: ResultadoPncp): Promise<ArquivoPncp[]> {
   const lista = await buscarJson<
     { titulo: string; tipoDocumentoNome: string; url: string; statusAtivo?: boolean; dataPublicacaoPncp?: string }[]

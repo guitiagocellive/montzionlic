@@ -10,10 +10,13 @@ export function EscolherItensPncp({
   resultado: r,
   aoConfirmar,
   aoFechar,
+  jaNaLicitacao,
 }: {
   resultado: ResultadoPncp;
   aoConfirmar: (itens: ItemPncp[]) => void;
   aoFechar: () => void;
+  /** Ficha de uma licitação que já está no quadro: os números de itens que ela já tem (não dá para escolher de novo). */
+  jaNaLicitacao?: Set<string>;
 }) {
   const [itens, setItens] = useState<ItemPncp[] | null>(null);
   const [erro, setErro] = useState("");
@@ -37,6 +40,7 @@ export function EscolherItensPncp({
   const totalEscolhido = escolhidos.reduce((s, i) => s + (i.valorTotal ?? 0), 0);
   const todosVisiveisMarcados = visiveis.length > 0 && visiveis.every((i) => marcados.has(i.numero));
 
+  const ja = (n: string) => !!jaNaLicitacao?.has(n);
   const alternar = (n: string) =>
     setMarcados((m) => {
       const novo = new Set(m);
@@ -48,14 +52,14 @@ export function EscolherItensPncp({
     setMarcados((m) => {
       const novo = new Set(m);
       for (const i of visiveis) {
-        if (sim) novo.add(i.numero);
+        if (sim && !ja(i.numero)) novo.add(i.numero);
         else novo.delete(i.numero);
       }
       return novo;
     });
 
   return (
-    <Modal titulo="De quais itens vocês vão participar?" aoFechar={aoFechar} largo>
+    <Modal titulo={jaNaLicitacao ? "Adicionar itens do edital" : "De quais itens vocês vão participar?"} aoFechar={aoFechar} largo>
       <div className="escolher-itens">
         <p className="texto-suave pequeno escolher-itens-sub">
           {r.modalidade} nº {r.numero}/{r.ano} · {r.orgao}
@@ -92,8 +96,8 @@ export function EscolherItensPncp({
             <ul className="lista-escolher-itens">
               {visiveis.map((i) => (
                 <li key={i.numero}>
-                  <label className={marcados.has(i.numero) ? "marcado" : ""}>
-                    <input type="checkbox" checked={marcados.has(i.numero)} onChange={() => alternar(i.numero)} />
+                  <label className={`${marcados.has(i.numero) ? "marcado" : ""} ${ja(i.numero) ? "ja-na-licitacao" : ""}`} title={ja(i.numero) ? "Este item já está na licitação" : undefined}>
+                    <input type="checkbox" checked={ja(i.numero) || marcados.has(i.numero)} disabled={ja(i.numero)} onChange={() => alternar(i.numero)} />
                     <span className="escolher-item-num">{i.numero}</span>
                     <span className="escolher-item-desc">
                       {i.descricao}
@@ -101,6 +105,7 @@ export function EscolherItensPncp({
                         {i.quantidade != null && `${i.quantidade.toLocaleString("pt-BR")} ${i.unidade ?? ""}`}
                         {i.valorUnitario != null && ` · ${reais(i.valorUnitario)} cada`}
                         {i.beneficio && ` · ${i.beneficio}`}
+                        {ja(i.numero) && <strong className="texto-verde"> · já na licitação</strong>}
                       </small>
                     </span>
                     <span className="escolher-item-total">{reais(i.valorTotal)}</span>
@@ -124,8 +129,13 @@ export function EscolherItensPncp({
           <button className="botao secundario" onClick={aoFechar}>
             Cancelar
           </button>
-          <button className="botao acento" disabled={!itens || (itens.length > 0 && escolhidos.length === 0)} onClick={() => aoConfirmar(escolhidos)}>
-            <Plus /> {itens && itens.length === 0 ? "Adicionar sem itens" : `Adicionar ao quadro${escolhidos.length ? ` com ${escolhidos.length} item(ns)` : ""}`}
+          <button className="botao acento" disabled={!itens || ((itens.length > 0 || !!jaNaLicitacao) && escolhidos.length === 0)} onClick={() => aoConfirmar(escolhidos)}>
+            <Plus />{" "}
+            {jaNaLicitacao
+              ? `Adicionar ${escolhidos.length || ""} item(ns) à licitação`
+              : itens && itens.length === 0
+                ? "Adicionar sem itens"
+                : `Adicionar ao quadro${escolhidos.length ? ` com ${escolhidos.length} item(ns)` : ""}`}
           </button>
         </div>
       </div>
