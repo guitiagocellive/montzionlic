@@ -153,11 +153,12 @@ func prepararNavegadorProprioJa(dir string) error {
 	if err := rebatizarNavegador(origem); err != nil {
 		return fmt.Errorf("nome e ícone: %w", err)
 	}
-	// Assinatura gratuita (ad-hoc) do pacote inteiro, depois de trocar nome e ícone.
+	// Assinatura gratuita (ad-hoc) do pacote inteiro, depois de trocar nome e ícone. Os atributos (quarentena do
+	// download) saem antes: depois, apagariam a assinatura do abridor (um script guarda a assinatura neles).
+	_ = exec.Command("/usr/bin/xattr", "-cr", origem).Run()
 	if saida, err := exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", origem).CombinedOutput(); err != nil {
 		return fmt.Errorf("assinar: %v %s", err, strings.TrimSpace(string(saida)))
 	}
-	_ = exec.Command("/usr/bin/xattr", "-cr", origem).Run()
 	destino := appNavegadorProprio(versaoNavegadorProprio)
 	_ = os.RemoveAll(destino)
 	if err := os.Rename(origem, destino); err != nil {
@@ -191,7 +192,40 @@ func rebatizarNavegador(app string) error {
 	for _, l := range lprojs {
 		_ = os.Remove(l)
 	}
+	return instalarAbridor(app)
+}
+
+// Abridor do navegador: o ícone do navegador no Dock (fixado com "Manter no Dock") abria o navegador sozinho, sem o
+// Montzion: uma janela comum, com abas e barra de endereço, sem o robô (parecia "a versão do Google"). Agora o
+// programa principal do pacote é este script: aberto pelo Dock/Finder (sem argumentos), ele abre o Montzion, que
+// liga o navegador do jeito certo; com argumentos (o Montzion abrindo), segue direto para o navegador.
+const nomeAbridor = "montzion-abrir"
+
+const scriptAbridor = `#!/bin/sh
+# Montzion: o navegador aberto pelo Dock ou pelo Finder abre o aplicativo Montzion (janela própria, com o robô).
+if [ "$#" -eq 0 ] || [ "${1#-psn_}" != "$1" ]; then
+  /usr/bin/open -b br.com.montzion.app && exit 0
+fi
+exec "$(dirname "$0")/` + nomeExecutavelCfT + `" "$@"
+`
+
+func instalarAbridor(app string) error {
+	if err := os.WriteFile(filepath.Join(app, "Contents", "MacOS", nomeAbridor), []byte(scriptAbridor), 0o755); err != nil {
+		return err
+	}
+	info := filepath.Join(app, "Contents", "Info.plist")
+	if saida, err := exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", nomeAbridor, info).CombinedOutput(); err != nil {
+		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(saida)))
+	}
 	return nil
+}
+
+func executavelDoPacote(app string) string {
+	saida, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleExecutable", "raw", filepath.Join(app, "Contents", "Info.plist")).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(saida))
 }
 
 // iconeMontzion: o ícone do Montzion.app que está rodando (nil se não achar).
@@ -207,28 +241,126 @@ func iconeMontzion() []byte {
 	return dados
 }
 
-// atualizarIconeNavegador: o navegador já preparado por uma versão anterior fica com o ícone daquela versão. Quando o
-// ícone do Montzion muda (ex.: 3.1.59, no estilo dos aplicativos do Mac), troca no navegador e assina de novo. Se a
-// assinatura falhar, volta o ícone anterior (o navegador continua como estava).
-func atualizarIconeNavegador(app string) {
+// ajustarNavegadorPronto: o navegador preparado por uma versão anterior do Montzion recebe o que mudou depois: o
+// ícone atual e o abridor (ícone do Dock abre o Montzion). Assina de novo e testa; se algo falhar, volta como estava.
+func ajustarNavegadorPronto(app string) {
+	icone := filepath.Join(app, "Contents", "Resources", "app.icns")
 	novo := iconeMontzion()
-	destino := filepath.Join(app, "Contents", "Resources", "app.icns")
-	antigo, err := os.ReadFile(destino)
-	if novo == nil || err != nil || string(antigo) == string(novo) {
+	antigo, _ := os.ReadFile(icone)
+	trocarIcone := novo != nil && antigo != nil && string(antigo) != string(novo)
+	execAntes := executavelDoPacote(app)
+	faltaAbridor := execAntes != "" && execAntes != nomeAbridor
+	if !trocarIcone && !faltaAbridor {
 		return
 	}
-	if os.WriteFile(destino, novo, 0o644) != nil {
-		return
-	}
-	if saida, err := exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).CombinedOutput(); err != nil {
-		registrarLog("navegador próprio: ícone novo não assinou (%v %s); mantendo o anterior", err, strings.TrimSpace(string(saida)))
-		_ = os.WriteFile(destino, antigo, 0o644)
+	voltar := func() {
+		if trocarIcone {
+			_ = os.WriteFile(icone, antigo, 0o644)
+		}
+		if faltaAbridor {
+			_ = exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", execAntes, filepath.Join(app, "Contents", "Info.plist")).Run()
+			_ = os.Remove(filepath.Join(app, "Contents", "MacOS", nomeAbridor))
+		}
 		_ = exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).Run()
+	}
+	if trocarIcone {
+		if os.WriteFile(icone, novo, 0o644) != nil {
+			return
+		}
+	}
+	if faltaAbridor {
+		if err := instalarAbridor(app); err != nil {
+			registrarLog("navegador próprio: abridor não instalado (%v)", err)
+			voltar()
+			return
+		}
+	}
+	_ = exec.Command("/usr/bin/xattr", "-cr", app).Run()
+	if saida, err := exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).CombinedOutput(); err != nil {
+		registrarLog("navegador próprio: ajuste não assinou (%v %s); voltando como estava", err, strings.TrimSpace(string(saida)))
+		voltar()
+		return
+	}
+	if err := testarNavegador(filepath.Join(app, "Contents", "MacOS", nomeExecutavelCfT)); err != nil {
+		registrarLog("navegador próprio: depois do ajuste o teste falhou (%v); voltando como estava", err)
+		voltar()
 		return
 	}
 	now := time.Now()
 	_ = os.Chtimes(app, now, now) // o Dock relê o ícone
-	registrarLog("navegador próprio: ícone atualizado")
+	registrarLog("navegador próprio ajustado (ícone: %v, abridor do Dock: %v)", trocarIcone, faltaAbridor)
+}
+
+// encerrarNavegadorSolto fecha o navegador do Montzion aberto sem o Montzion (ex.: pelo ícone fixado no Dock, antes
+// do abridor): uma janela comum do navegador, com abas, sem o robô. Só processos deste navegador sem o perfil do
+// Montzion; o Chrome da pessoa não é tocado.
+func encerrarNavegadorSolto(exe, perfil string) {
+	saida, err := exec.Command("/bin/ps", "-axo", "pid=,command=").Output()
+	if err != nil {
+		return
+	}
+	var pids []int
+	for _, linha := range strings.Split(string(saida), "\n") {
+		linha = strings.TrimSpace(linha)
+		pidTxt, cmd, ok := strings.Cut(linha, " ")
+		if !ok {
+			continue
+		}
+		cmd = strings.TrimSpace(cmd)
+		if !strings.HasPrefix(cmd, exe) || strings.Contains(cmd, "--user-data-dir="+perfil) || strings.Contains(cmd, "--headless") {
+			continue
+		}
+		if pid, err := strconv.Atoi(pidTxt); err == nil && pid != os.Getpid() {
+			pids = append(pids, pid)
+		}
+	}
+	if len(pids) == 0 {
+		return
+	}
+	registrarLog("navegador do Montzion aberto sem o Montzion (janela comum, sem o robô); fechando")
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+	for i := 0; i < 25; i++ {
+		time.Sleep(200 * time.Millisecond)
+		vivo := false
+		for _, pid := range pids {
+			if syscall.Kill(pid, 0) == nil {
+				vivo = true
+			}
+		}
+		if !vivo {
+			return
+		}
+	}
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// apagarAtalhosDoNavegador: atalhos do site instalados DENTRO do navegador do Montzion ("Abrir no app" / "Instalar
+// Montzion" nessa janela comum) viram um segundo "Montzion" na pasta de aplicativos do usuário, sem o robô. São só
+// do navegador do Montzion (Chrome for Testing): os do Chrome da pessoa não são tocados.
+func apagarAtalhosDoNavegador() {
+	casa, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	pastas, _ := filepath.Glob(filepath.Join(casa, "Applications", "Chrome for Testing Apps*"))
+	for _, pasta := range pastas {
+		apps, _ := filepath.Glob(filepath.Join(pasta, "*.app"))
+		for _, app := range apps {
+			saida, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", filepath.Join(app, "Contents", "Info.plist")).Output()
+			if err != nil || !strings.Contains(strings.ToLower(string(saida)), "for.testing.app.") {
+				continue
+			}
+			if strings.Contains(strings.ToLower(filepath.Base(app)), "montzion") {
+				if os.RemoveAll(app) == nil {
+					registrarLog("atalho do site no navegador do Montzion apagado: %s", filepath.Base(app))
+				}
+			}
+		}
+	}
 }
 
 // testarNavegador abre o navegador escondido com um perfil temporário, carrega uma página e confere que ela roda.

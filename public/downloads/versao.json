@@ -1,11 +1,11 @@
 {
-  "versao": "3.1.59",
+  "versao": "3.1.60",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: o ícone do Montzion fixado no Dock agora abre o aplicativo (janela própria, com o robô). Antes ele abria uma janela comum do navegador, com abas e barra de endereço, como se fosse o Google Chrome.",
+    "Mac: uma janela comum do navegador do Montzion que tenha ficado aberta é fechada, e o atalho do site instalado dentro dele (segundo \"Montzion\", sem o robô) é apagado.",
     "Mac: a janela do Montzion não mostra mais a faixa \"Chrome for Testing é destinado apenas a testes automatizados\" — fica só a plataforma, sem cara de aba do Google.",
-    "Mac: ícone novo no estilo dos aplicativos do Mac (quadrado branco com a estrela), também no Dock.",
-    "Mac e Windows: se a página da plataforma abrir sem reconhecer o aplicativo (pedindo para baixar o aplicativo), ele recarrega a página sozinho e o robô aparece.",
-    "A plataforma avisa quando foi aberta pelo atalho do site instalado pelo Chrome (mesmo nome e ícone, mas sem o robô) e explica como abrir o aplicativo de verdade."
+    "Mac: ícone novo no estilo dos aplicativos do Mac (quadrado branco com a estrela), também no Dock."
   ],
-  "mac": "3.1.59"
+  "mac": "3.1.60"
 }

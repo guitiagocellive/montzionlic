@@ -322,6 +322,11 @@ function BaixarMac({ versao }: { versao: string }) {
             esvazie o Lixo.
           </li>
           <li>Baixe de novo, arraste para a pasta Aplicativos e abra de lá.</li>
+          <li>
+            Ainda aparece um Montzion que abre como uma janela do Chrome (com abas ou sem o robô)? É o atalho do site instalado pelo Chrome. No
+            Chrome, abra <strong>chrome://apps</strong>, clique com o botão direito no Montzion → <strong>Remover do Chrome</strong>. Da versão
+            3.1.60 em diante, o ícone do Montzion fixado no Dock sempre abre o aplicativo com o robô.
+          </li>
         </ol>
         <p className="texto-fraco pequeno">
           Da versão 3.1.51 em diante, abrir o Montzion já fecha sozinho uma abertura anterior que tenha ficado presa.

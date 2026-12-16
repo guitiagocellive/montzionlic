@@ -147,7 +147,9 @@ func rodarFundo(caminho string) {
 		// automatizados…" no alto da janela (que fazia o Montzion parecer uma aba do Google). Só esta opção a tira;
 		// ela não muda nada nas páginas (não é o modo de automação: navigator.webdriver continua falso).
 		a.extras = append(a.extras, "--test-type=gpu")
-		atualizarIconeNavegador(filepath.Dir(filepath.Dir(filepath.Dir(navegador))))
+		encerrarNavegadorSolto(navegador, perfil)
+		ajustarNavegadorPronto(filepath.Dir(filepath.Dir(filepath.Dir(navegador))))
+		apagarAtalhosDoNavegador()
 	}
 	if err := rodarAppNavegador(a, trava); err != nil {
 		registrarLog("%v", err)
