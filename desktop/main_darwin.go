@@ -33,6 +33,12 @@ func main() {
 		rodarFundo(caminhoDoLink(args[1:]))
 		return
 	}
+	if len(args) > 0 && args[0] == "--preparar-navegador" {
+		if prepararNavegadorProprio() == nil {
+			avisoMac("Pronto: da próxima vez que abrir, o Montzion aparece no Dock com o próprio ícone.")
+		}
+		return
+	}
 	// O Montzion.app nunca fica preso (caixa de mensagem esquecida, Mac lento): no máximo 3 minutos.
 	go func() {
 		time.Sleep(3 * time.Minute)
@@ -95,7 +101,33 @@ func rodarFundo(caminho string) {
 	_ = os.MkdirAll(pastaInstalacao(), 0o755)
 	_ = os.WriteFile(arquivoPid, []byte(strconv.Itoa(os.Getpid())), 0o644)
 	defer os.Remove(arquivoPid)
-	navegador := procurarNavegadorMac()
+	// Navegador: o próprio do Montzion (nome e ícone do Montzion no Dock); sem ele ainda, o Chrome/Edge instalado,
+	// enquanto o próprio é baixado por trás (só na primeira vez). Perfis separados: o do navegador próprio não
+	// pode abrir um perfil criado por um Chrome mais novo.
+	navegador := navegadorProprio()
+	perfil := filepath.Join(pastaInstalacao(), "PerfilMontzion")
+	if navegador != "" && precisaPrepararNavegador() {
+		prepararNavegadorPorTras() // versão nova do navegador: baixa por trás; a anterior segue valendo até lá
+	}
+	if navegador == "" {
+		perfil = filepath.Join(pastaInstalacao(), "Navegador")
+		instalado := procurarNavegadorMac()
+		if precisaPrepararNavegador() {
+			if instalado != "" {
+				prepararNavegadorPorTras()
+				avisoMac("Preparando o navegador próprio do Montzion (só desta vez). Enquanto isso, ele abre pelo Chrome.")
+			} else {
+				avisoMac("Preparando o Montzion pela primeira vez (baixando o navegador, cerca de 200 MB). Ele abre sozinho quando terminar.")
+				if prepararNavegadorProprio() == nil {
+					navegador = navegadorProprio()
+					perfil = filepath.Join(pastaInstalacao(), "PerfilMontzion")
+				}
+			}
+		}
+		if navegador == "" {
+			navegador = instalado
+		}
+	}
 	if navegador == "" {
 		registrarLog("Chrome/Edge não encontrados")
 		if dialogo("O Montzion no Mac abre pelo Google Chrome (ou Microsoft Edge), que não foi encontrado neste Mac.\n\nInstale o Chrome e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador (sem o robô de lances).", "", "Agora não", "Baixar o Chrome") == "Baixar o Chrome" {
@@ -108,7 +140,8 @@ func rodarFundo(caminho string) {
 	if caminho != "" {
 		cfg.Plataforma = endereco + caminho
 	}
-	a := &appNavegador{navegador: navegador, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador}
+	registrarLog("navegador: %s", navegador)
+	a := &appNavegador{navegador: navegador, perfil: perfil, cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador}
 	if err := rodarAppNavegador(a, trava); err != nil {
 		registrarLog("%v", err)
 		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")
@@ -149,6 +182,10 @@ func encerrarAberto() {
 		if pid <= 1 || pid == os.Getpid() || pid == os.Getppid() {
 			continue
 		}
+		// O download do navegador próprio (processo separado) não é uma abertura presa: segue.
+		if args, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "args=").Output(); err == nil && strings.Contains(string(args), "--preparar-navegador") {
+			continue
+		}
 		registrarLog("encerrando abertura antiga do Montzion que ficou presa (processo %d)", pid)
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 		go func(pid int) {
@@ -165,6 +202,21 @@ func encerrarAberto() {
 func ehMontzion(pid int) bool {
 	saida, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "comm=").Output()
 	return err == nil && strings.HasSuffix(strings.TrimSpace(string(saida)), "montzion")
+}
+
+// prepararNavegadorPorTras baixa o navegador próprio num processo separado (continua mesmo se o Montzion fechar).
+func prepararNavegadorPorTras() {
+	eu, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(eu, "--preparar-navegador")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		registrarLog("navegador próprio: não começou a preparar: %v", err)
+		return
+	}
+	_ = cmd.Process.Release()
 }
 
 func procurarNavegadorMac() string {

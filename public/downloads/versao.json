@@ -1,9 +1,9 @@
 {
-  "versao": "3.1.54",
+  "versao": "3.1.55",
   "data": "2026-12-16",
   "novidades": [
-    "Mac: links da plataforma não abrem mais uma janela nova do Chrome a cada clique. Páginas da plataforma abrem na própria janela; sites de fora (PNCP, editais, portais) abrem no seu navegador padrão. As janelas do Compras.gov.br continuam no Montzion.",
+    "Mac: o Montzion passa a ter navegador próprio, com nome e ícone do Montzion no Dock (antes aparecia um segundo Chrome igual ao seu). Na primeira abertura ele baixa o navegador (cerca de 200 MB, uma vez só) e, enquanto isso, abre pelo Chrome.",
     "Windows: nenhuma mudança (pode atualizar quando quiser)."
   ],
-  "mac": "3.1.54"
+  "mac": "3.1.55"
 }

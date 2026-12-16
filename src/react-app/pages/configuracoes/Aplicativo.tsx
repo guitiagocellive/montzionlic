@@ -268,8 +268,8 @@ function BaixarMac({ versao }: { versao: string }) {
         <div>
           <h2>Montzion para Mac</h2>
           <p className="texto-suave" style={{ margin: "4px 0 0" }}>
-            Abre a plataforma numa janela própria do Google Chrome (ou Microsoft Edge), sem barra de endereço, com o robô de lances e o
-            acompanhamento. Para Macs com chip Apple (M1, M2, M3, M4) e com Intel, macOS 11 ou mais novo. Versão {versao}.
+            Janela própria do Montzion, com nome e ícone no Dock, o robô de lances e o acompanhamento. Para Macs com chip Apple (M1, M2, M3, M4)
+            e com Intel. Versão {versao}.
           </p>
         </div>
         <a className="botao acento" href={`${LINK_MAC}?v=${versao}`} download="Montzion-Mac.zip">
@@ -278,7 +278,8 @@ function BaixarMac({ versao }: { versao: string }) {
       </div>
       <ol className="passos-app">
         <li>
-          Precisa do <strong>Google Chrome</strong> (ou Microsoft Edge) instalado no Mac. O Safari não serve para o robô.
+          Na primeira vez que abrir, o Montzion baixa o navegador dele (cerca de 200 MB, só uma vez). Enquanto isso ele abre pelo Google
+          Chrome, se houver; da vez seguinte já aparece no Dock com o próprio ícone. Em macOS 12 ou mais antigo, ele continua usando o Chrome.
         </li>
         <li>
           Clique em <strong>Baixar para Mac</strong>. O Mac abre o arquivo sozinho e aparece o <strong>Montzion</strong> na pasta{" "}
@@ -322,8 +323,8 @@ function BaixarMac({ versao }: { versao: string }) {
         </p>
       </details>
       <p className="texto-fraco pequeno nota-app">
-        <ShieldAlert size={14} /> A janela do Montzion e a do gov.br abrem no Chrome (o ícone no Dock é o do Chrome), com um perfil só do Montzion,
-        separado do seu Chrome de sempre. O aplicativo só abre o endereço montzion.com.br.
+        <ShieldAlert size={14} /> O navegador do Montzion é o navegador oficial do Google para automação, com o nome e o ícone do Montzion e
+        separado do seu Chrome de sempre (logins e senhas não se misturam). O aplicativo só abre o endereço montzion.com.br.
       </p>
     </section>
   );

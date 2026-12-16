@@ -384,6 +384,15 @@ do Compras): o portal abre a sala de disputa assim ("Você está sendo redirecio
 aberto por script. Os scripts das páginas precisam de `Page.enable` na sessão para valer nas próximas páginas. Fechar a janela da plataforma fecha o
 Montzion (e a janela do gov.br).
 
+**Navegador próprio (3.1.55, `desktop/navegador_mac.go`):** o robô precisa da porta de controle e o Google não
+deixa ligá-la no Chrome normal da pessoa; o Chrome separado aparecia no Dock como um segundo Chrome igual. Agora, na
+primeira abertura, o Montzion baixa uma vez o "Chrome for Testing" oficial (storage.googleapis.com, versão fixa em
+`versaoNavegadorProprio`, ~200 MB, num processo separado `--preparar-navegador`), troca nome e ícone para os do
+Montzion (`plutil`, `app.icns`, sem os `InfoPlist.strings` traduzidos), assina de novo (`codesign --deep -s -`) e
+testa (abre escondido e roda uma página) antes de usar. Fica em `NavegadorApp.noindex` (fora do Spotlight), com
+perfil `PerfilMontzion`. Até ficar pronto, ou se falhar (macOS 12 ou mais antigo, sem internet), segue com o
+Chrome/Edge instalado. Subir `versaoNavegadorProprio` de tempos em tempos: a nova é baixada por trás.
+
 `desktop/main_darwin.go`: instala-se como qualquer aplicativo do Mac, arrastando para a pasta Aplicativos. Aberto de
 fora dela, explica isso ("Mostrar no Finder" abre Transferências e Aplicativos) ou abre assim mesmo. Ele não se copia
 sozinho: as versões 3.1.49–3.1.50 faziam isso (com `ditto`, e para `~/Applications` se `/Applications` falhasse),
