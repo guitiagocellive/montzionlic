@@ -35,7 +35,7 @@ export async function calcularAlertas(
       .prepare(
         `SELECT l.id, l.numero, l.orgao, l.modalidade, l.data_sessao, l.horario, l.portal, l.etapa,
                 (SELECT COUNT(*) FROM cotacoes c WHERE c.licitacao_id = l.id) AS cotacoes
-           FROM licitacoes l
+           FROM licitacoes_ativas l
           WHERE l.data_sessao BETWEEN ? AND ? AND l.etapa IN (${lista(ETAPAS_LICITACAO_ATIVAS)})
           ORDER BY l.data_sessao, l.horario`,
       )
@@ -79,7 +79,7 @@ export async function calcularAlertas(
     // Reabertura da sessão das licitações que estamos acompanhando.
     const { results } = await db
       .prepare(
-        `SELECT id, numero, orgao, modalidade, data_reabertura, hora_reabertura, colocacao FROM licitacoes
+        `SELECT id, numero, orgao, modalidade, data_reabertura, hora_reabertura, colocacao FROM licitacoes_ativas
           WHERE etapa = 'boa_colocacao' AND acompanhar = 1 AND data_reabertura BETWEEN ? AND ?
           ORDER BY data_reabertura, hora_reabertura`,
       )
@@ -102,7 +102,7 @@ export async function calcularAlertas(
     const { results } = await db
       .prepare(
         `SELECT e.id, e.numero_empenho, e.data_limite, l.orgao, l.numero
-           FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+           FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
           WHERE e.data_limite IS NOT NULL AND e.data_limite <= ?
             AND e.etapa IN (${lista(ETAPAS_ANTES_DA_ENTREGA)})
           ORDER BY e.data_limite`,

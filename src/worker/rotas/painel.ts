@@ -22,14 +22,14 @@ rotasPainel.get("/painel", async (c) => {
 
   const [porEtapa, emDisputa, proximasSessoes, porExecucao, entregas, valores, atas, porNicho] =
     await db.batch([
-      db.prepare("SELECT etapa, COUNT(*) AS total FROM licitacoes GROUP BY etapa"),
+      db.prepare("SELECT etapa, COUNT(*) AS total FROM licitacoes_ativas GROUP BY etapa"),
       db.prepare(
-        `SELECT COALESCE(SUM(valor_estimado), 0) AS valor FROM licitacoes WHERE etapa IN (${lista(ETAPAS_LICITACAO_ATIVAS)})`,
+        `SELECT COALESCE(SUM(valor_estimado), 0) AS valor FROM licitacoes_ativas WHERE etapa IN (${lista(ETAPAS_LICITACAO_ATIVAS)})`,
       ),
       db
         .prepare(
           `SELECT id, numero, orgao, modalidade, data_sessao, horario, portal, etapa
-             FROM licitacoes
+             FROM licitacoes_ativas
             WHERE data_sessao BETWEEN ? AND ? AND etapa IN (${lista(ETAPAS_LICITACAO_ATIVAS)})
             ORDER BY data_sessao, horario LIMIT 8`,
         )
@@ -38,7 +38,7 @@ rotasPainel.get("/painel", async (c) => {
       db
         .prepare(
           `SELECT e.id, e.numero_empenho, e.data_limite, e.etapa, l.orgao, l.numero AS licitacao_numero
-             FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+             FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
             WHERE e.data_limite IS NOT NULL AND e.data_limite <= ?
               AND e.etapa IN (${lista(ETAPAS_ANTES_DA_ENTREGA)})
             ORDER BY e.data_limite LIMIT 8`,
@@ -49,7 +49,7 @@ rotasPainel.get("/painel", async (c) => {
                 COALESCE(SUM(i.quantidade * (i.valor_unitario * (1 - l.imposto_percentual / 100.0) - i.custo_unitario)), 0) AS lucro
            FROM execucao_itens i
            JOIN execucoes e ON e.id = i.execucao_id
-           JOIN licitacoes l ON l.id = e.licitacao_id
+           JOIN licitacoes_ativas l ON l.id = e.licitacao_id
           WHERE i.valor_unitario IS NOT NULL AND i.custo_unitario IS NOT NULL`,
       ),
       db
@@ -62,7 +62,7 @@ rotasPainel.get("/painel", async (c) => {
         .bind(hoje, hoje, em30),
       db.prepare(
         `SELECT COALESCE(nicho, 'Sem nicho') AS nicho, COUNT(*) AS total
-           FROM licitacoes GROUP BY COALESCE(nicho, 'Sem nicho') ORDER BY total DESC LIMIT 6`,
+           FROM licitacoes_ativas GROUP BY COALESCE(nicho, 'Sem nicho') ORDER BY total DESC LIMIT 6`,
       ),
     ]);
 
@@ -92,14 +92,14 @@ rotasPainel.get("/painel/licitacoes", async (c) => {
   const db = c.env.DB;
   const ativas = lista(ETAPAS_LICITACAO_ATIVAS);
   const [porEtapa, sessoes, semOrcamento, resultadoAno, recentes, porResponsavel, acompanhando] = await db.batch([
-    db.prepare("SELECT etapa, COUNT(*) AS total, COALESCE(SUM(valor_estimado), 0) AS valor FROM licitacoes GROUP BY etapa"),
+    db.prepare("SELECT etapa, COUNT(*) AS total, COALESCE(SUM(valor_estimado), 0) AS valor FROM licitacoes_ativas GROUP BY etapa"),
     db
       .prepare(
         `SELECT id, numero, orgao, modalidade, etapa, portal,
                 CASE WHEN data_reabertura >= ?1 THEN data_reabertura ELSE data_sessao END AS data,
                 CASE WHEN data_reabertura >= ?1 THEN hora_reabertura ELSE horario END AS horario,
                 (data_reabertura >= ?1) AS reabertura
-           FROM licitacoes
+           FROM licitacoes_ativas
           WHERE etapa IN (${ativas})
             AND ((data_sessao BETWEEN ?1 AND ?2) OR (data_reabertura BETWEEN ?1 AND ?2))
           ORDER BY data, horario LIMIT 10`,
@@ -107,7 +107,7 @@ rotasPainel.get("/painel/licitacoes", async (c) => {
       .bind(hoje, em14),
     db
       .prepare(
-        `SELECT l.id, l.numero, l.orgao, l.data_sessao FROM licitacoes l
+        `SELECT l.id, l.numero, l.orgao, l.data_sessao FROM licitacoes_ativas l
           WHERE l.etapa IN (${ativas}) AND l.data_sessao >= ?
             AND NOT EXISTS (SELECT 1 FROM cotacoes c WHERE c.licitacao_id = l.id)
           ORDER BY l.data_sessao LIMIT 6`,
@@ -117,21 +117,21 @@ rotasPainel.get("/painel/licitacoes", async (c) => {
       .prepare(
         `SELECT SUM(CASE WHEN etapa = 'ganha' THEN 1 ELSE 0 END) AS ganhas,
                 SUM(CASE WHEN etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas
-           FROM licitacoes WHERE substr(COALESCE(data_resultado, data_sessao, ''), 1, 4) = ?`,
+           FROM licitacoes_ativas WHERE substr(COALESCE(data_resultado, data_sessao, ''), 1, 4) = ?`,
       )
       .bind(ano),
     db.prepare(
-      `SELECT id, numero, orgao, etapa, data_resultado, motivo_perda FROM licitacoes
+      `SELECT id, numero, orgao, etapa, data_resultado, motivo_perda FROM licitacoes_ativas
         WHERE etapa IN ('ganha', 'perdida') ORDER BY COALESCE(data_resultado, atualizado_em) DESC LIMIT 6`,
     ),
     db.prepare(
       `SELECT u.id, COALESCE(u.nome, 'Sem responsável') AS nome, u.cor, CASE WHEN u.foto_chave IS NOT NULL THEN '/api/fotos/' || u.id || '?v=' || substr(u.foto_chave, -8) END AS foto, COUNT(*) AS total
-         FROM licitacoes l LEFT JOIN usuarios u ON u.id = l.responsavel_id
+         FROM licitacoes_ativas l LEFT JOIN usuarios u ON u.id = l.responsavel_id
         WHERE l.etapa IN (${ativas}) GROUP BY u.id ORDER BY total DESC`,
     ),
     db.prepare(
       `SELECT id, numero, orgao, colocacao, situacao_disputa, data_reabertura, hora_reabertura, acompanhar
-         FROM licitacoes WHERE etapa = 'boa_colocacao' ORDER BY acompanhar DESC, data_reabertura IS NULL, data_reabertura LIMIT 12`,
+         FROM licitacoes_ativas WHERE etapa = 'boa_colocacao' ORDER BY acompanhar DESC, data_reabertura IS NULL, data_reabertura LIMIT 12`,
     ),
   ]);
   return c.json({
@@ -163,7 +163,7 @@ rotasPainel.get("/painel/posganho", async (c) => {
     db
       .prepare(
         `SELECT e.id, e.numero_empenho, e.data_limite, e.etapa, l.orgao, l.numero AS licitacao_numero
-           FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+           FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
           WHERE e.data_limite IS NOT NULL AND e.data_limite <= ? AND e.etapa IN (${lista(ETAPAS_ANTES_DA_ENTREGA)})
           ORDER BY e.data_limite LIMIT 10`,
       )
@@ -217,16 +217,16 @@ rotasPainel.get("/calendario", async (c) => {
     db
       .prepare(
         `SELECT id, numero, orgao, modalidade, data_sessao AS data, horario, etapa
-           FROM licitacoes WHERE data_sessao BETWEEN ?1 AND ?2
+           FROM licitacoes_ativas WHERE data_sessao BETWEEN ?1 AND ?2
          UNION ALL
          SELECT id, numero, orgao, 'Reabertura' || COALESCE(' · ' || modalidade, ''), data_reabertura, hora_reabertura, etapa
-           FROM licitacoes WHERE data_reabertura BETWEEN ?1 AND ?2 AND acompanhar = 1 AND etapa = 'boa_colocacao'`,
+           FROM licitacoes_ativas WHERE data_reabertura BETWEEN ?1 AND ?2 AND acompanhar = 1 AND etapa = 'boa_colocacao'`,
       )
       .bind(de, ate),
     db
       .prepare(
         `SELECT e.id, e.numero_empenho, e.data_limite AS data, e.etapa, l.orgao, l.numero
-           FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+           FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
           WHERE e.data_limite BETWEEN ? AND ?`,
       )
       .bind(de, ate),

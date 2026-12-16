@@ -14,13 +14,32 @@ export const MODULOS = [
 ] as const;
 
 export type Modulo = (typeof MODULOS)[number]["chave"];
-export type Permissoes = Record<Modulo, Nivel>;
+
+/** Ações que o administrador libera (ou não) para cada pessoa da equipe, além do nível de cada área. */
+export const ACOES = [
+  {
+    chave: "apagarLicitacao",
+    nome: "Apagar licitações do quadro",
+    descricao: "A licitação sai do quadro e das métricas e vai para \"Licitações apagadas\", com quem apagou e quando (dá para restaurar).",
+    padrao: false,
+  },
+  {
+    chave: "definirResponsavel",
+    nome: "Definir o responsável pela licitação",
+    descricao: "Escolher ou trocar quem é o responsável por cada licitação.",
+    padrao: true,
+  },
+] as const;
+
+export type Acao = (typeof ACOES)[number]["chave"];
+export type Permissoes = Record<Modulo, Nivel> & Partial<Record<Acao, boolean>>;
 
 export const NIVEIS: Nivel[] = ["nenhum", "ver", "editar"];
 
-export const ACESSO_TOTAL: Permissoes = Object.fromEntries(
-  MODULOS.map((m) => [m.chave, "editar"]),
-) as Permissoes;
+export const ACESSO_TOTAL: Permissoes = Object.fromEntries([
+  ...MODULOS.map((m) => [m.chave, "editar"]),
+  ...ACOES.map((a) => [a.chave, true]),
+]) as Permissoes;
 
 /** Lê as permissões salvas (JSON). Vazio = acesso total (contas antigas). */
 export function resolverPermissoes(papel: string, salvas: string | null | undefined): Permissoes {
@@ -31,12 +50,15 @@ export function resolverPermissoes(papel: string, salvas: string | null | undefi
   } catch {
     return { ...ACESSO_TOTAL };
   }
-  return Object.fromEntries(
+  const p = Object.fromEntries(
     MODULOS.map((m) => {
       const n = dados[m.chave];
       return [m.chave, NIVEIS.includes(n as Nivel) ? n : "nenhum"];
     }),
   ) as Permissoes;
+  // Ações: o que foi salvo; sem nada salvo (contas de antes), o padrão de cada ação.
+  for (const a of ACOES) p[a.chave] = typeof dados[a.chave] === "boolean" ? (dados[a.chave] as boolean) : a.padrao;
+  return p;
 }
 
 /** Confere e normaliza permissões enviadas pela tela. Devolve null se inválidas. */
@@ -49,6 +71,11 @@ export function validarPermissoes(valor: unknown): Permissoes | null {
     if (!NIVEIS.includes(n as Nivel)) return null;
     resultado[m.chave] = n as Nivel;
   }
+  for (const a of ACOES) {
+    const v = dados[a.chave];
+    if (v !== undefined && typeof v !== "boolean") return null;
+    resultado[a.chave] = v === undefined ? a.padrao : v;
+  }
   return resultado;
 }
 
@@ -58,6 +85,11 @@ export function podeVer(p: Permissoes, modulo: Modulo) {
 
 export function podeEditar(p: Permissoes, modulo: Modulo) {
   return p[modulo] === "editar";
+}
+
+/** A pessoa pode fazer esta ação? (Ações das licitações exigem também poder editar Licitações.) */
+export function podeAcao(p: Permissoes, acao: Acao) {
+  return p[acao] === true && podeEditar(p, "licitacoes");
 }
 
 export const CORES_EQUIPE = [

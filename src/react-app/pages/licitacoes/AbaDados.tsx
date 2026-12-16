@@ -32,9 +32,12 @@ export function AbaDados({
   licitacao,
   aoSalvar,
   aoCancelar,
+  podeResponsavel = true,
 }: {
   licitacao: Licitacao;
   aoSalvar: () => Promise<void> | void;
+  /** A pessoa pode escolher o responsável (permissão "Definir o responsável", dada pelo administrador). */
+  podeResponsavel?: boolean;
   /** Quando aberto numa janela: botões Cancelar/Salvar no rodapé. */
   aoCancelar?: () => void;
 }) {
@@ -87,6 +90,8 @@ export function AbaDados({
             vazio="Ninguém"
             opcoes={equipe.map((p) => ({ valor: String(p.id), texto: p.nome }))}
             {...texto("responsavel_id")}
+            disabled={!podeResponsavel}
+            title={podeResponsavel ? undefined : "Só quem tem a permissão \"Definir o responsável\" pode trocar (peça a um administrador)."}
           />
         </div>
         <Campo rotulo="Órgão" placeholder="Nome do órgão público" {...texto("orgao")} />

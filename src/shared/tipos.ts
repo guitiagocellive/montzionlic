@@ -274,6 +274,9 @@ export interface LicitacaoResumo {
 }
 
 export interface Licitacao {
+  /** Apagada do quadro (histórico): quando e por quem. */
+  apagada_em?: string | null;
+  apagada_por?: number | null;
   id: number;
   etapa: string;
   posicao: number;

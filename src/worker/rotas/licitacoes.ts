@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { CATEGORIAS_ARQUIVO, ETAPAS_LICITACAO } from "../../shared/negocio";
-import { podeEditar, podeVer, resolverPermissoes } from "../../shared/permissoes";
-import { type Ambiente, exigirAdmin, exigirLogin, exigirModulo } from "../auth";
+import { podeAcao, podeEditar, podeVer, resolverPermissoes } from "../../shared/permissoes";
+import { type Ambiente, exigirLogin, exigirModulo } from "../auth";
 import { notificar } from "../notificacoes";
 import { comandoEvento, registrarEvento } from "../atividades";
 import { hojeBrasilia, lerConfiguracoes } from "../configuracoes";
@@ -198,7 +198,7 @@ rotasLicitacoes.get("/", async (c) => {
             (SELECT COUNT(*) FROM cotacoes ct WHERE ct.licitacao_id = l.id) AS total_cotacoes,
             (SELECT COUNT(*) FROM licitacao_itens i WHERE i.licitacao_id = l.id AND i.participar = 1
                 AND EXISTS (SELECT 1 FROM cotacoes ct WHERE ct.item_id = i.id AND ct.custo_unitario > 0)) AS itens_orcados
-       FROM licitacoes l
+       FROM licitacoes_ativas l
        LEFT JOIN usuarios u ON u.id = l.responsavel_id
        LEFT JOIN usuarios uc ON uc.id = l.criado_por
       ORDER BY l.posicao`,
@@ -206,15 +206,31 @@ rotasLicitacoes.get("/", async (c) => {
   return c.json({ licitacoes: results });
 });
 
+// Licitações apagadas do quadro (histórico): quem apagou e quando. Fora das métricas.
+rotasLicitacoes.get("/apagadas", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT l.id, l.numero, l.orgao, l.uasg, l.objeto, l.etapa, l.valor_estimado, l.data_sessao, l.apagada_em,
+            u.id AS apagada_por, u.nome AS apagada_por_nome, u.cor AS apagada_por_cor,
+            CASE WHEN u.foto_chave IS NOT NULL THEN '/api/fotos/' || u.id || '?v=' || substr(u.foto_chave, -8) END AS apagada_por_foto
+       FROM licitacoes l LEFT JOIN usuarios u ON u.id = l.apagada_por
+      WHERE l.apagada_em IS NOT NULL
+      ORDER BY l.apagada_em DESC LIMIT 500`,
+  ).all();
+  return c.json({ licitacoes: results });
+});
+
 rotasLicitacoes.post("/", async (c) => {
   const corpo = await lerJson(c);
   if (!corpo) return c.json({ erro: "Requisição inválida." }, 400);
+  if (corpo.responsavel_id != null && corpo.responsavel_id !== "" && !podeAcao(c.get("usuario").permissoes, "definirResponsavel")) {
+    return c.json({ erro: "Você não tem permissão para definir o responsável. Peça a um administrador." }, 403);
+  }
   const campos = lerCampos(corpo, ESQUEMA_LICITACAO);
   if (temErro(campos)) return c.json(campos, 400);
 
   // Já importada do PNCP? Não duplica.
   if (typeof corpo.pncp_id === "string" && corpo.pncp_id) {
-    const ja = await c.env.DB.prepare("SELECT id FROM licitacoes WHERE pncp_id = ?").bind(corpo.pncp_id).first<{ id: number }>();
+    const ja = await c.env.DB.prepare("SELECT id FROM licitacoes_ativas WHERE pncp_id = ?").bind(corpo.pncp_id).first<{ id: number }>();
     if (ja) return c.json({ erro: "Esta licitação já está no quadro.", id: ja.id }, 409);
   }
 
@@ -306,6 +322,15 @@ rotasLicitacoes.patch("/:id", async (c) => {
   );
   if (!atual) return c.json({ erro: "Licitação não encontrada." }, 404);
   const usuario = c.get("usuario");
+  if ((atual as { apagada_em?: string | null }).apagada_em) {
+    return c.json({ erro: "Esta licitação foi apagada do quadro. Restaure-a em \"Licitações apagadas\" para alterar." }, 409);
+  }
+  if ("responsavel_id" in corpo) {
+    const pedido = corpo.responsavel_id == null || corpo.responsavel_id === "" ? null : Number(corpo.responsavel_id);
+    if (pedido !== atual.responsavel_id && !podeAcao(usuario.permissoes, "definirResponsavel")) {
+      return c.json({ erro: "Você não tem permissão para definir o responsável. Peça a um administrador." }, 403);
+    }
+  }
   if (("lucro_percentual" in corpo || "imposto_percentual" in corpo) && !podeEditar(usuario.permissoes, "orcamento")) {
     return c.json({ erro: "Você não pode alterar margens e impostos." }, 403);
   }
@@ -393,20 +418,58 @@ rotasLicitacoes.patch("/:id", async (c) => {
   return c.json({ licitacao, execucaoCriada });
 });
 
-rotasLicitacoes.delete("/:id", exigirAdmin, async (c) => {
+// Apagar do quadro: a licitação sai do quadro e das métricas e vai para "Licitações apagadas", com quem apagou e
+// quando (dá para restaurar). Administrador ou quem tem a permissão "Apagar licitações". "?deVez=1" (só o
+// administrador, e só de uma que já está apagada) apaga de verdade, com os arquivos.
+rotasLicitacoes.delete("/:id", async (c) => {
   const id = idDaRota(c.req.param("id"));
   if (!id) return c.json({ erro: "Licitação inválida." }, 400);
+  const usuario = c.get("usuario");
+  const atual = await c.env.DB.prepare("SELECT id, apagada_em FROM licitacoes WHERE id = ?").bind(id).first<{ id: number; apagada_em: string | null }>();
+  if (!atual) return c.json({ erro: "Licitação não encontrada." }, 404);
 
-  // Apaga os arquivos do R2 antes de apagar os registros.
-  const { results } = await c.env.DB.prepare(
-    `SELECT chave FROM arquivos WHERE licitacao_id = ?
-     UNION SELECT a.chave FROM arquivos a JOIN execucoes e ON e.id = a.execucao_id WHERE e.licitacao_id = ?`,
-  )
-    .bind(id, id)
-    .all<{ chave: string }>();
-  if (results.length > 0) await c.env.ARQUIVOS.delete(results.map((r) => r.chave));
+  if (c.req.query("deVez") === "1") {
+    if (usuario.papel !== "admin") return c.json({ erro: "Só o administrador apaga de vez." }, 403);
+    if (!atual.apagada_em) return c.json({ erro: "Apague a licitação do quadro antes de apagar de vez." }, 409);
+    // Apaga os arquivos do R2 antes de apagar os registros.
+    const { results } = await c.env.DB.prepare(
+      `SELECT chave FROM arquivos WHERE licitacao_id = ?
+       UNION SELECT a.chave FROM arquivos a JOIN execucoes e ON e.id = a.execucao_id WHERE e.licitacao_id = ?`,
+    )
+      .bind(id, id)
+      .all<{ chave: string }>();
+    if (results.length > 0) await c.env.ARQUIVOS.delete(results.map((r) => r.chave));
+    await c.env.DB.prepare("DELETE FROM licitacoes WHERE id = ?").bind(id).run();
+    return c.json({ ok: true, deVez: true });
+  }
 
-  await c.env.DB.prepare("DELETE FROM licitacoes WHERE id = ?").bind(id).run();
+  if (usuario.papel !== "admin" && !podeAcao(usuario.permissoes, "apagarLicitacao")) {
+    return c.json({ erro: "Você não tem permissão para apagar licitações. Peça a um administrador." }, 403);
+  }
+  if (atual.apagada_em) return c.json({ ok: true });
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE licitacoes SET apagada_em = datetime('now'), apagada_por = ? WHERE id = ?").bind(usuario.id, id),
+    comandoEvento(c.env.DB, { licitacao_id: id }, usuario.id, "apagou a licitação do quadro"),
+  ]);
+  return c.json({ ok: true });
+});
+
+// Restaurar uma licitação apagada: volta para o fim da coluna em que estava.
+rotasLicitacoes.post("/:id/restaurar", async (c) => {
+  const id = idDaRota(c.req.param("id"));
+  if (!id) return c.json({ erro: "Licitação inválida." }, 400);
+  const usuario = c.get("usuario");
+  if (usuario.papel !== "admin" && !podeAcao(usuario.permissoes, "apagarLicitacao")) {
+    return c.json({ erro: "Você não tem permissão para restaurar licitações. Peça a um administrador." }, 403);
+  }
+  const atual = await c.env.DB.prepare("SELECT etapa, apagada_em FROM licitacoes WHERE id = ?").bind(id).first<{ etapa: string; apagada_em: string | null }>();
+  if (!atual) return c.json({ erro: "Licitação não encontrada." }, 404);
+  if (!atual.apagada_em) return c.json({ ok: true });
+  const max = await c.env.DB.prepare("SELECT COALESCE(MAX(posicao), 0) AS p FROM licitacoes_ativas WHERE etapa = ?").bind(atual.etapa).first<{ p: number }>();
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE licitacoes SET apagada_em = NULL, apagada_por = NULL, posicao = ? WHERE id = ?").bind((max?.p ?? 0) + 1, id),
+    comandoEvento(c.env.DB, { licitacao_id: id }, usuario.id, "restaurou a licitação no quadro"),
+  ]);
   return c.json({ ok: true });
 });
 

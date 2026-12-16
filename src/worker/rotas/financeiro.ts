@@ -54,7 +54,7 @@ rotasFinanceiro.get("/", async (c) => {
             l.id AS licitacao_id, l.numero AS licitacao_numero, l.orgao, l.imposto_percentual,
             COALESCE(SUM(ei.quantidade * ei.valor_unitario), 0) AS vendido,
             COALESCE(SUM(ei.quantidade * ei.custo_unitario), 0) AS custo
-       FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+       FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
        LEFT JOIN execucao_itens ei ON ei.execucao_id = e.id
       GROUP BY e.id
       ORDER BY e.data_empenho IS NULL, e.data_empenho DESC, e.id DESC`,

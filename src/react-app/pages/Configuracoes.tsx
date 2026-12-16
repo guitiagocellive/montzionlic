@@ -27,6 +27,7 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   ACESSO_TOTAL,
+  ACOES,
   CORES_EQUIPE,
   MODULOS,
   type Nivel,
@@ -938,6 +939,24 @@ function EditorPermissoes({
           </div>
         </div>
       ))}
+      <div className="acoes-permissao">
+        <strong>Ações nas licitações</strong>
+        {valor.licitacoes !== "editar" && !bloqueado && <small className="texto-fraco">Precisam de "Editar" em Licitações.</small>}
+        {ACOES.map((a) => (
+          <label key={a.chave} className={`linha-acao-permissao ${valor.licitacoes !== "editar" && !bloqueado ? "apagado" : ""}`}>
+            <input
+              type="checkbox"
+              checked={bloqueado ? true : (valor[a.chave] ?? a.padrao)}
+              disabled={bloqueado || valor.licitacoes !== "editar"}
+              onChange={(e) => aoMudar({ ...valor, [a.chave]: e.target.checked })}
+            />
+            <span>
+              <strong>{a.nome}</strong>
+              <small>{a.descricao}</small>
+            </span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
@@ -947,6 +966,10 @@ function resumoAcessos(u: { papel: Papel; permissoes: Permissoes }) {
   const lista = MODULOS.filter((m) => u.permissoes[m.chave] !== "nenhum").map(
     (m) => `${m.nome}${u.permissoes[m.chave] === "ver" ? " (ver)" : ""}`,
   );
+  if (u.permissoes.licitacoes === "editar") {
+    if (u.permissoes.apagarLicitacao) lista.push("Apaga licitações");
+    if (u.permissoes.definirResponsavel === false) lista.push("Sem definir responsável");
+  }
   return lista.length ? lista : ["Sem acesso"];
 }
 
@@ -1097,6 +1120,8 @@ const ACESSO_PADRAO_MEMBRO: Permissoes = {
   documentacao: "ver",
   financeiro: "nenhum",
   assinatura: "nenhum",
+  apagarLicitacao: false,
+  definirResponsavel: true,
 };
 
 function ModalConvite({ aoFechar }: { aoFechar: () => void }) {

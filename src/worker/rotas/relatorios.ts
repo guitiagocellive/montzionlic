@@ -28,45 +28,45 @@ rotasRelatorios.get("/", async (c) => {
                 SUM(CASE WHEN l.etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas,
                 SUM(CASE WHEN l.etapa NOT IN ('ganha', 'perdida') THEN 1 ELSE 0 END) AS em_andamento,
                 COALESCE(SUM(l.valor_estimado), 0) AS valor_estimado
-           FROM licitacoes l WHERE ${doPeriodo}`,
+           FROM licitacoes_ativas l WHERE ${doPeriodo}`,
       ).bind(de, ate),
       db.prepare(
         `SELECT strftime('%Y-%m', l.data_resultado) AS mes,
                 SUM(CASE WHEN l.etapa = 'ganha' THEN 1 ELSE 0 END) AS ganhas,
                 SUM(CASE WHEN l.etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas
-           FROM licitacoes l WHERE l.data_resultado BETWEEN ?1 AND ?2 GROUP BY mes ORDER BY mes`,
+           FROM licitacoes_ativas l WHERE l.data_resultado BETWEEN ?1 AND ?2 GROUP BY mes ORDER BY mes`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COALESCE(l.orgao, 'Órgão não informado') AS nome, COUNT(*) AS participacoes,
                 SUM(CASE WHEN l.etapa = 'ganha' THEN 1 ELSE 0 END) AS ganhas,
                 SUM(CASE WHEN l.etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas
-           FROM licitacoes l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC, ganhas DESC LIMIT 10`,
+           FROM licitacoes_ativas l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC, ganhas DESC LIMIT 10`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COALESCE(l.nicho, 'Sem nicho') AS nome, COUNT(*) AS participacoes,
                 SUM(CASE WHEN l.etapa = 'ganha' THEN 1 ELSE 0 END) AS ganhas,
                 SUM(CASE WHEN l.etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas
-           FROM licitacoes l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC LIMIT 10`,
+           FROM licitacoes_ativas l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC LIMIT 10`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COALESCE(l.modalidade, 'Não informada') AS nome, COUNT(*) AS participacoes,
                 SUM(CASE WHEN l.etapa = 'ganha' THEN 1 ELSE 0 END) AS ganhas,
                 SUM(CASE WHEN l.etapa = 'perdida' THEN 1 ELSE 0 END) AS perdidas
-           FROM licitacoes l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC`,
+           FROM licitacoes_ativas l WHERE ${doPeriodo} GROUP BY nome ORDER BY participacoes DESC`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COALESCE(l.motivo_perda, 'Não informado') AS motivo, COUNT(*) AS total
-           FROM licitacoes l WHERE l.etapa = 'perdida' AND ${doPeriodo} GROUP BY motivo ORDER BY total DESC`,
+           FROM licitacoes_ativas l WHERE l.etapa = 'perdida' AND ${doPeriodo} GROUP BY motivo ORDER BY total DESC`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COALESCE(i.motivo_perda, 'Não informado') AS motivo, COUNT(*) AS total
-           FROM licitacao_itens i JOIN licitacoes l ON l.id = i.licitacao_id
+           FROM licitacao_itens i JOIN licitacoes_ativas l ON l.id = i.licitacao_id
           WHERE i.resultado = 'perdido' AND ${doPeriodo} GROUP BY motivo ORDER BY total DESC`,
       ).bind(de, ate),
       db.prepare(
         `SELECT i.vencedor AS nome, COUNT(*) AS vitorias,
                 AVG(CASE WHEN i.nosso_lance > 0 AND i.valor_vencedor > 0 THEN (i.nosso_lance - i.valor_vencedor) / i.nosso_lance END) AS diferenca_media
-           FROM licitacao_itens i JOIN licitacoes l ON l.id = i.licitacao_id
+           FROM licitacao_itens i JOIN licitacoes_ativas l ON l.id = i.licitacao_id
           WHERE i.resultado = 'perdido' AND i.vencedor IS NOT NULL AND ${doPeriodo}
           GROUP BY LOWER(TRIM(i.vencedor)) ORDER BY vitorias DESC LIMIT 10`,
       ).bind(de, ate),
@@ -75,13 +75,13 @@ rotasRelatorios.get("/", async (c) => {
                 SUM(CASE WHEN i.resultado = 'perdido' THEN 1 ELSE 0 END) AS perdidos,
                 SUM(CASE WHEN i.resultado = 'cancelado' THEN 1 ELSE 0 END) AS cancelados,
                 COALESCE(SUM(CASE WHEN i.resultado = 'ganho' THEN i.nosso_lance * i.quantidade END), 0) AS valor_ganho
-           FROM licitacao_itens i JOIN licitacoes l ON l.id = i.licitacao_id WHERE ${doPeriodo}`,
+           FROM licitacao_itens i JOIN licitacoes_ativas l ON l.id = i.licitacao_id WHERE ${doPeriodo}`,
       ).bind(de, ate),
       db.prepare(
         `SELECT COUNT(DISTINCT e.id) AS empenhos,
                 COALESCE(SUM(ei.quantidade * ei.valor_unitario), 0) AS empenhado,
                 COALESCE(SUM(ei.quantidade * (ei.valor_unitario * (1 - l.imposto_percentual / 100.0) - ei.custo_unitario)), 0) AS lucro
-           FROM execucoes e JOIN licitacoes l ON l.id = e.licitacao_id
+           FROM execucoes e JOIN licitacoes_ativas l ON l.id = e.licitacao_id
            LEFT JOIN execucao_itens ei ON ei.execucao_id = e.id
           WHERE e.data_empenho BETWEEN ?1 AND ?2`,
       ).bind(de, ate),

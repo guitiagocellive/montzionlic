@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { diasAte, ETAPAS_LICITACAO, MODALIDADES } from "../../../shared/negocio";
-import { podeEditar } from "../../../shared/permissoes";
+import { podeAcao, podeEditar } from "../../../shared/permissoes";
 import type { ItemLicitacao, Licitacao, LicitacaoResumo, Usuario } from "../../../shared/tipos";
 import { api, mensagemDeErro } from "../../api";
 import { Avatar } from "../../components/Avatar";
@@ -37,7 +37,7 @@ import { abrirPopupGovBr, useConexaoGovBr } from "../../robo/ConexaoGovBr";
 import { detectarCadastrosNoPortal, diaDeHoje, elegivelParaSinc, lerMudouHoje, lerUltimaSinc, participacoesForaDoQuadro, sincronizarQuadro } from "./sincronizarQuadro";
 import { avisar, Carregando, CampoSelect, Modal } from "../../components/Ui";
 import { dataDoBanco, formatarMoeda, hojeIso } from "../../formato";
-import { navegar } from "../../rota";
+import { link, navegar } from "../../rota";
 import { CadastroUmClique, ehDoCompras, situacaoCadastro } from "./CadastroUmClique";
 import { puxarESalvarResultado } from "./puxarResultado";
 
@@ -203,10 +203,10 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
   }
 
   async function excluir(l: LicitacaoResumo) {
-    if (!confirm(`Excluir a licitação ${l.numero ?? ""} do quadro, com itens, cotações, arquivos e empenhos? Isso não pode ser desfeito.`)) return;
+    if (!confirm(`Apagar a licitação ${l.numero ?? ""} do quadro?\n\nEla sai do quadro e das métricas e vai para "Licitações apagadas" (no fim do quadro), com quem apagou e quando. Dá para restaurar depois.`)) return;
     try {
       await api(`/licitacoes/${l.id}`, { metodo: "DELETE" });
-      avisar("Licitação excluída.");
+      avisar("Licitação apagada do quadro. Ela fica em \"Licitações apagadas\", no fim do quadro.");
       await carregar();
     } catch (err) {
       avisar(mensagemDeErro(err), "erro");
@@ -281,7 +281,8 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
             .then(() => avisar("Copiado."), () => avisar("Não consegui copiar.", "erro")),
       });
     }
-    if (usuario.papel === "admin") itens.push({ separador: true }, { rotulo: "Excluir do quadro", icone: <Trash2 size={15} />, perigo: true, aoClicar: () => excluir(l) });
+    if (usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao"))
+      itens.push({ separador: true }, { rotulo: "Apagar do quadro", icone: <Trash2 size={15} />, perigo: true, aoClicar: () => excluir(l) });
     return itens;
   }
 
@@ -379,6 +380,11 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
             }}
             renderCard={(l) => <CardLicitacao l={l} hoje={hoje} mudou={mudouHoje[l.id]} aoMover={editar ? (etapa) => mover(l, etapa, 0) : undefined} />}
             aoMenu={(l, x, y) => setMenu({ l, x, y })}
+          />
+          <LicitacoesApagadas
+            podeRestaurar={usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao")}
+            versao={licitacoes.length}
+            aoRestaurar={carregar}
           />
         </div>
       )}
@@ -597,5 +603,77 @@ function ModalNovaLicitacao({
         </div>
       </form>
     </Modal>
+  );
+}
+
+type Apagada = {
+  id: number;
+  numero: string | null;
+  orgao: string | null;
+  objeto: string | null;
+  etapa: string;
+  valor_estimado: number | null;
+  apagada_em: string;
+  apagada_por_nome: string | null;
+  apagada_por_cor: string | null;
+  apagada_por_foto: string | null;
+};
+
+/** No fim do quadro: as licitações apagadas (fora do quadro e das métricas), com quem apagou e quando. */
+function LicitacoesApagadas({ podeRestaurar, versao, aoRestaurar }: { podeRestaurar: boolean; versao: number; aoRestaurar: () => Promise<void> | void }) {
+  const [lista, setLista] = useState<Apagada[] | null>(null);
+  const [aberta, setAberta] = useState(false);
+  const [restaurando, setRestaurando] = useState(0);
+  useEffect(() => {
+    api<{ licitacoes: Apagada[] }>("/licitacoes/apagadas").then(
+      (r) => setLista(r.licitacoes),
+      () => setLista([]),
+    );
+  }, [versao]);
+  if (!lista?.length) return null;
+  async function restaurar(a: Apagada) {
+    setRestaurando(a.id);
+    try {
+      await api(`/licitacoes/${a.id}/restaurar`, { metodo: "POST" });
+      avisar(`Licitação ${a.numero ?? ""} restaurada no quadro.`);
+      setLista((l) => (l ?? []).filter((x) => x.id !== a.id));
+      await aoRestaurar();
+    } catch (e) {
+      avisar(mensagemDeErro(e), "erro");
+    } finally {
+      setRestaurando(0);
+    }
+  }
+  return (
+    <details className="licitacoes-apagadas" open={aberta} onToggle={(e) => setAberta((e.target as HTMLDetailsElement).open)}>
+      <summary>
+        <Trash2 size={15} /> Licitações apagadas ({lista.length})
+        <span className="texto-fraco pequeno"> · fora do quadro e das métricas</span>
+      </summary>
+      <ul>
+        {lista.map((a) => (
+          <li key={a.id}>
+            <a className="apagada-titulo" {...link(`/licitacoes/${a.id}`)}>
+              <span>
+                <strong>{a.numero || "Sem número"}</strong> {a.orgao && <span className="texto-suave">· {a.orgao}</span>}
+              </span>
+              {a.objeto && <small className="texto-fraco">{a.objeto}</small>}
+            </a>
+            <span className="apagada-quem">
+              {a.apagada_por_nome && <Avatar nome={a.apagada_por_nome} cor={a.apagada_por_cor} foto={a.apagada_por_foto} pequeno />}
+              <span>
+                Apagada por <strong>{a.apagada_por_nome ?? "alguém que saiu da equipe"}</strong>
+                <small className="texto-fraco"> em {dataDoBanco(a.apagada_em)}</small>
+              </span>
+            </span>
+            {podeRestaurar && (
+              <button className="botao secundario pequeno" disabled={!!restaurando} onClick={() => restaurar(a)}>
+                {restaurando === a.id ? "Restaurando…" : "Restaurar"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

@@ -1,7 +1,7 @@
 import { ArrowLeft, Calculator, MoreHorizontal, CalendarClock, ExternalLink, FileText, FolderOpen, Landmark, ListChecks, MessageSquare, Pencil, Trash2, Trophy, UserRound, Wallet } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cotacaoDaProposta, ETAPAS_LICITACAO, nomeEtapa } from "../../../shared/negocio";
-import { podeEditar, podeVer } from "../../../shared/permissoes";
+import { podeAcao, podeEditar, podeVer } from "../../../shared/permissoes";
 import type { Arquivo, Cotacao, ItemLicitacao, Licitacao, Usuario } from "../../../shared/tipos";
 import { api, mensagemDeErro } from "../../api";
 import { AbaArquivos } from "../../components/AbaArquivos";
@@ -91,10 +91,10 @@ export function DetalheLicitacao({ id, usuario }: { id: number; usuario: Usuario
   }
 
   async function excluir() {
-    if (!confirm("Excluir esta licitação, seus itens, cotações, arquivos e empenhos? Isso não pode ser desfeito.")) return;
+    if (!confirm("Apagar esta licitação do quadro?\n\nEla sai do quadro e das métricas e vai para \"Licitações apagadas\", com quem apagou e quando. Dá para restaurar depois.")) return;
     try {
       await api(`/licitacoes/${id}`, { metodo: "DELETE" });
-      avisar("Licitação excluída.");
+      avisar("Licitação apagada do quadro. Ela fica em \"Licitações apagadas\", no fim do quadro.");
       navegar("/licitacoes");
     } catch (err) {
       avisar(mensagemDeErro(err), "erro");
@@ -138,6 +138,14 @@ export function DetalheLicitacao({ id, usuario }: { id: number; usuario: Usuario
       <a className="voltar" {...link("/licitacoes")}>
         <ArrowLeft aria-hidden="true" /> Quadro de licitações
       </a>
+      {l.apagada_em && (
+        <AvisoApagada
+          licitacaoId={l.id}
+          podeRestaurar={usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao")}
+          admin={usuario.papel === "admin"}
+          aoMudar={carregar}
+        />
+      )}
 
       <div className="cabecalho-ficha entrar">
         <div className="ficha-titulo">
@@ -188,7 +196,9 @@ export function DetalheLicitacao({ id, usuario }: { id: number; usuario: Usuario
               itens={[
                 ...(editar ? [{ rotulo: "Editar dados", icone: <Pencil size={15} />, aoClicar: () => setEditando(true) }] : []),
                 { rotulo: "Atividade e comentários", icone: <MessageSquare size={15} />, aoClicar: () => setAtividadeAberta(true) },
-                ...(usuario.papel === "admin" ? [{ separador: true }, { rotulo: "Excluir licitação", icone: <Trash2 size={15} />, perigo: true, aoClicar: excluir }] : []),
+                ...(!l.apagada_em && (usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao"))
+                  ? [{ separador: true }, { rotulo: "Apagar do quadro", icone: <Trash2 size={15} />, perigo: true, aoClicar: excluir }]
+                  : []),
               ]}
             />
           )}
@@ -390,6 +400,7 @@ export function DetalheLicitacao({ id, usuario }: { id: number; usuario: Usuario
         <Modal titulo="Dados da licitação" aoFechar={() => setEditando(false)} largo>
           <AbaDados
             licitacao={l}
+            podeResponsavel={podeAcao(usuario.permissoes, "definirResponsavel")}
             aoCancelar={() => setEditando(false)}
             aoSalvar={async () => {
               setEditando(false);
@@ -482,5 +493,50 @@ function CartaoFinanceiro({ licitacao: l, itens, cotacoes }: { licitacao: Licita
         </strong>
       </div>
     </section>
+  );
+}
+
+/** Ficha de uma licitação apagada do quadro: avisa e deixa restaurar (ou apagar de vez, o administrador). */
+function AvisoApagada({ licitacaoId, podeRestaurar, admin, aoMudar }: { licitacaoId: number; podeRestaurar: boolean; admin: boolean; aoMudar: () => Promise<void> | void }) {
+  const [ocupado, setOcupado] = useState(false);
+  async function restaurar() {
+    setOcupado(true);
+    try {
+      await api(`/licitacoes/${licitacaoId}/restaurar`, { metodo: "POST" });
+      avisar("Licitação restaurada no quadro.");
+      await aoMudar();
+    } catch (e) {
+      avisar(mensagemDeErro(e), "erro");
+    } finally {
+      setOcupado(false);
+    }
+  }
+  async function apagarDeVez() {
+    if (!confirm("Apagar de vez esta licitação, com itens, cotações, arquivos e empenhos?\n\nIsso não pode ser desfeito e ela sai também do histórico de apagadas.")) return;
+    setOcupado(true);
+    try {
+      await api(`/licitacoes/${licitacaoId}?deVez=1`, { metodo: "DELETE" });
+      avisar("Licitação apagada de vez.");
+      navegar("/licitacoes");
+    } catch (e) {
+      avisar(mensagemDeErro(e), "erro");
+      setOcupado(false);
+    }
+  }
+  return (
+    <div className="alerta aviso aviso-apagada">
+      <Trash2 size={16} />
+      <span>Esta licitação foi apagada do quadro: não aparece no quadro nem nas métricas. Ela fica no histórico de "Licitações apagadas".</span>
+      {podeRestaurar && (
+        <button className="botao acento pequeno" disabled={ocupado} onClick={restaurar}>
+          Restaurar no quadro
+        </button>
+      )}
+      {admin && (
+        <button className="botao secundario pequeno" disabled={ocupado} onClick={apagarDeVez}>
+          Apagar de vez
+        </button>
+      )}
+    </div>
   );
 }
