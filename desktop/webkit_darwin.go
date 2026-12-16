@@ -658,7 +658,9 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f
 .c{max-width:520px;padding:28px 32px;border-radius:18px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.08)}
 h1{font-size:20px;margin:0 0 8px}p{color:#52606d}button{font:inherit;font-weight:600;padding:9px 18px;border-radius:999px;border:0;background:#1d4ed8;color:#fff;cursor:pointer}
 </style></head><body><div class="c"><h1>A página não carregou</h1><p>` + htmlEscapar(motivo) + `</p><p>Tentando de novo em <b id="s">15</b> s.</p>
-<button id="b">Tentar agora</button></div><script>var d=` + jsTexto(destino) + `,s=15;function ir(){location.href=d}document.getElementById("b").onclick=ir;
+<button id="b">Tentar agora</button> <button id="g" style="background:#e5e7eb;color:#1f2933">Copiar diagnóstico</button>
+<p id="ok" style="display:none;color:#15803d">Diagnóstico copiado. Cole na conversa com o suporte.</p></div><script>var d=` + jsTexto(destino) + `,s=15;function ir(){location.href=d}document.getElementById("b").onclick=ir;
+document.getElementById("g").onclick=function(){s=999;try{window.webkit.messageHandlers.` + nomeCanalNativo + `.postMessage(JSON.stringify({tipo:"diagnostico"}));document.getElementById("ok").style.display="block"}catch(e){}};
 setInterval(function(){s--;if(s<=0){ir();s=999}else document.getElementById("s").textContent=s},1000);</script></body></html>`
 }
 
@@ -757,6 +759,9 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 		}},
 		{Cmd: sel("mostrarCompras:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
 			go a.abrirCompras()
+		}},
+		{Cmd: sel("copiarDiagnostico:"), Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) {
+			go a.copiarDiagnostico("pedido pelo menu Ajuda")
 		}},
 		// Janelas
 		{Cmd: sel("windowShouldClose:"), Fn: func(_ objc.ID, _ objc.SEL, w objc.ID) bool {
@@ -888,6 +893,10 @@ func (a *appMac) registrarClasse() (objc.Class, error) {
 			if j == nil {
 				return
 			}
+			if corpo := textoGo(msg.Send(sel("body"))); strings.Contains(corpo, `"tipo":"diagnostico"`) {
+				go a.copiarDiagnostico("pedido na página de erro (" + j.tipo + ": " + semValores(j.url) + ")")
+				return
+			}
 			select {
 			case a.mensagens <- mensagemPagina{janela: j.id, texto: textoGo(msg.Send(sel("body")))}:
 			default:
@@ -1008,6 +1017,19 @@ func (a *appMac) falhouNavegacao(web, erro objc.ID) {
 	web.Send(sel("loadHTMLString:baseURL:"), nsTexto(paginaSemConexao(destino, motivo)), objc.ID(0))
 }
 
+// copiarDiagnostico: o diagnóstico do Mac (sem senhas, tokens nem números de documentos) vai para a área de
+// transferência e um aviso diz para colar na conversa com o suporte. Funciona mesmo sem a plataforma carregada.
+func (a *appMac) copiarDiagnostico(motivo string) {
+	diag := diagnosticoMac(motivo)
+	_ = os.WriteFile(filepath.Join(pastaInstalacao(), "diagnostico-abertura.txt"), []byte(diag), 0o644)
+	naPrincipal(func() {
+		quadro := classe("NSPasteboard").Send(sel("generalPasteboard"))
+		quadro.Send(sel("clearContents"))
+		quadro.Send(sel("setString:forType:"), nsTexto(diag), nsTexto("public.utf8-plain-text"))
+		caixaAlerta("Diagnóstico copiado.\n\nCole na conversa com o suporte (Cmd+V). Ele não tem senhas, tokens nem CPF/CNPJ.", "OK")
+	})
+}
+
 // ---------- menus ----------
 
 func itemDeMenu(menu objc.ID, titulo, acao, tecla string, alvo objc.ID) objc.ID {
@@ -1053,6 +1075,8 @@ func (a *appMac) montarMenus(app objc.ID) {
 	v.Send(sel("addItem:"), classe("NSMenuItem").Send(sel("separatorItem")))
 	itemDeMenu(v, "Janela do gov.br (Compras.gov.br)", "mostrarCompras:", "", a.delegado)
 
+	ajuda := submenu(barra, "Ajuda")
+	itemDeMenu(ajuda, "Copiar diagnóstico para o suporte", "copiarDiagnostico:", "", a.delegado)
 	j := submenu(barra, "Janela")
 	itemDeMenu(j, "Minimizar", "performMiniaturize:", "m", 0)
 	itemDeMenu(j, "Fechar", "performClose:", "w", 0)
