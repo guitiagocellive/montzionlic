@@ -16960,3 +16960,114 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
   opacity: 0.55;
   cursor: default;
 }
+
+/* ---------- Quadro: colunas que se ajustam à tela, colunas vazias recolhidas e filtros rápidos ---------- */
+.kanban .coluna {
+  flex: 1 1 260px;
+  min-width: 248px;
+  max-width: 360px;
+  max-height: calc(100vh - 290px);
+}
+/* Coluna sem licitações: faixa estreita com o nome na vertical (abre sozinha quando um card é arrastado). */
+.kanban .coluna.recolhida {
+  flex: 0 0 52px;
+  min-width: 52px;
+  max-width: 52px;
+  min-height: 180px;
+  cursor: default;
+}
+.kanban .coluna.recolhida .coluna-topo {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px;
+}
+.kanban .coluna.recolhida .coluna-topo h3 {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+.kanban .coluna.recolhida .coluna-lista,
+.kanban .coluna.recolhida .coluna-rodape {
+  display: none;
+}
+.filtros-quadro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -6px 0 16px;
+}
+.filtros-quadro .grupo-filtro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--borda);
+  color: var(--texto-fraco);
+}
+.filtros-quadro .chip-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.filtro-pessoa {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto-fraco);
+}
+.filtro-pessoa select {
+  border: 0;
+  background: transparent;
+  padding: 5px 4px;
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  min-width: 0;
+  width: auto;
+  cursor: pointer;
+}
+.filtro-pessoa.ativo {
+  background: var(--acento-suave);
+  border-color: color-mix(in srgb, var(--acento) 50%, var(--borda));
+}
+.filtro-pessoa.ativo select {
+  color: var(--acento-texto);
+  font-weight: 600;
+}
+.resumo-filtros {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 900px) {
+  /* Celular e tablet: filtros numa linha que desliza; colunas quase da largura da tela. */
+  .filtros-quadro {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .filtros-quadro::-webkit-scrollbar {
+    display: none;
+  }
+  .resumo-filtros {
+    margin-left: 0;
+  }
+  .kanban .coluna {
+    flex: 0 0 82vw;
+    max-width: 82vw;
+    max-height: none;
+  }
+  .kanban .coluna.recolhida {
+    flex: 0 0 52px;
+  }
+}

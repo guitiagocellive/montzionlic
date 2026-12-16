@@ -20,6 +20,8 @@ interface Props<T extends CardBase> {
   somenteLeitura?: boolean;
   /** Botão direito (ou tecla de menu) num card: abre o menu de ações na posição (x, y). */
   aoMenu?: (card: T, x: number, y: number) => void;
+  /** Colunas sem cards viram uma faixa estreita (abrem enquanto um card é arrastado, para dar onde soltar). */
+  recolherVazias?: boolean;
 }
 
 /** Quadro em colunas com arrastar e soltar (estilo ClickUp). */
@@ -33,6 +35,7 @@ export function Kanban<T extends CardBase>({
   rodapeColuna,
   somenteLeitura = false,
   aoMenu,
+  recolherVazias = false,
 }: Props<T>) {
   const segurou = useRef(false);
   const toque = useRef({ x: 0, y: 0 });
@@ -90,10 +93,12 @@ export function Kanban<T extends CardBase>({
     <div className="kanban">
       {etapas.map((etapa) => {
         const lista = porEtapa(etapa.chave);
+        const recolhida = recolherVazias && lista.length === 0 && arrastando == null;
         return (
           <section
             key={etapa.chave}
-            className={`coluna ${alvo?.etapa === etapa.chave ? "alvo" : ""}`}
+            className={`coluna ${alvo?.etapa === etapa.chave ? "alvo" : ""} ${recolhida ? "recolhida" : ""}`}
+            title={recolhida ? `${etapa.nome}: nenhuma licitação` : undefined}
             style={{ ["--cor-etapa" as string]: etapa.cor }}
             onDragOver={(e) => aoPassar(e, etapa.chave)}
             onDragLeave={(e) => {

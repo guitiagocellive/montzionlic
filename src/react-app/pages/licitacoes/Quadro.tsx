@@ -2,10 +2,12 @@ import {
   ArrowRightLeft,
   Calculator,
   CalendarClock,
+  CalendarDays,
   CircleCheck,
   Copy,
   DownloadCloud,
   ExternalLink,
+  Eye,
   FileText,
   FolderOpen,
   Gavel,
@@ -18,6 +20,9 @@ import {
   SquareArrowOutUpRight,
   Trash2,
   Trophy,
+  UserPlus,
+  UserRound,
+  X,
   Zap,
 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -83,16 +88,57 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
     [licitacoes],
   );
 
+  // Filtros rápidos (só mudam o que aparece; ficam guardados neste navegador).
+  const [fq, setFq] = useState<FiltrosQuadro>(lerFiltrosQuadro);
+  const mudarFq = (novo: Partial<FiltrosQuadro>) =>
+    setFq((atual) => {
+      const f = { ...atual, ...novo };
+      try {
+        localStorage.setItem(CHAVE_FILTROS_QUADRO, JSON.stringify(f));
+      } catch {
+        /* sem armazenamento: vale só nesta tela */
+      }
+      return f;
+    });
+  const filtroAtivo = fq.dias.length > 0 || fq.acompanhando || !!fq.responsavel || !!fq.adicionou || !!nicho || !!busca.trim();
+  const limparFiltros = () => {
+    mudarFq({ dias: [], acompanhando: false, responsavel: "", adicionou: "" });
+    setNicho("");
+    setBusca("");
+  };
+  // Pessoas que aparecem nas licitações (responsáveis e quem adicionou), para as listas dos filtros.
+  const pessoas = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const l of licitacoes ?? []) {
+      if (l.responsavel_id && l.responsavel_nome) m.set(l.responsavel_id, l.responsavel_nome);
+      if (l.criado_por && l.criado_por_nome) m.set(l.criado_por, l.criado_por_nome);
+    }
+    return [...m.entries()].filter(([id]) => id !== usuario.id).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  }, [licitacoes, usuario.id]);
+
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
+    const hojeF = hojeIso();
+    const dias = new Set(fq.dias.map((d) => somarDias(hojeF, d === "hoje" ? 0 : d === "amanha" ? 1 : 2)));
+    const quem = (valor: string, id: number | null | undefined) =>
+      !valor || (valor === "eu" ? id === usuario.id : valor === "ninguem" ? !id : Number(valor) === id);
     return (licitacoes ?? []).filter((l) => {
       if (nicho && l.nicho !== nicho) return false;
+      if (dias.size) {
+        // A data que importa: a reabertura (se marcada para hoje ou depois) ou a sessão.
+        const data = l.data_reabertura && l.data_reabertura >= hojeF ? l.data_reabertura : l.data_sessao;
+        if (!data || !dias.has(data.slice(0, 10))) return false;
+      }
+      // Acompanhando: em "Boa colocação" e marcada para acompanhar (o "Acompanhar / Não acompanhar" da ficha).
+      if (fq.acompanhando && !(l.etapa === "boa_colocacao" && l.acompanhar !== 0)) return false;
+      if (!quem(fq.responsavel, l.responsavel_id)) return false;
+      if (!quem(fq.adicionou, l.criado_por)) return false;
       if (!termo) return true;
       return [l.numero, l.orgao, l.uasg, l.objeto, l.modalidade, l.portal]
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(termo));
     });
-  }, [licitacoes, busca, nicho]);
+  }, [licitacoes, busca, nicho, fq, usuario.id]);
 
   async function mover(card: LicitacaoResumo, etapa: string, posicao: number) {
     // Ganhou? Primeiro escolher quais itens foram ganhos (só eles vão para o empenho).
@@ -363,6 +409,77 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
         </select>
       </div>
 
+      <div className="filtros-quadro entrar" style={{ ["--i" as string]: 1 }} role="group" aria-label="Filtros rápidos">
+        <div className="grupo-filtro">
+          <CalendarDays size={15} aria-hidden="true" />
+          {(
+            [
+              ["hoje", "Hoje"],
+              ["amanha", "Amanhã"],
+              ["depois", "Depois de amanhã"],
+            ] as const
+          ).map(([chave, rotulo]) => {
+            const ativo = fq.dias.includes(chave);
+            return (
+              <button
+                key={chave}
+                type="button"
+                className={`chip-filtro ${ativo ? "ativo" : ""}`}
+                aria-pressed={ativo}
+                onClick={() => mudarFq({ dias: ativo ? fq.dias.filter((d) => d !== chave) : [...fq.dias, chave] })}
+                title="Sessão (ou reabertura) neste dia"
+              >
+                {rotulo}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className={`chip-filtro ${fq.acompanhando ? "ativo" : ""}`}
+          aria-pressed={fq.acompanhando}
+          onClick={() => mudarFq({ acompanhando: !fq.acompanhando })}
+          title="Só as licitações em Boa colocação marcadas para acompanhar"
+        >
+          <Eye size={14} aria-hidden="true" /> Acompanhando
+        </button>
+        <label className={`filtro-pessoa ${fq.responsavel ? "ativo" : ""}`}>
+          <UserRound size={14} aria-hidden="true" />
+          <select value={fq.responsavel} onChange={(e) => mudarFq({ responsavel: e.target.value })} aria-label="Filtrar por responsável">
+            <option value="">Responsável: todos</option>
+            <option value="eu">Responsável: eu</option>
+            <option value="ninguem">Sem responsável</option>
+            {pessoas.map(([id, nome]) => (
+              <option key={id} value={id}>
+                Responsável: {nome.split(" ")[0]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={`filtro-pessoa ${fq.adicionou ? "ativo" : ""}`}>
+          <UserPlus size={14} aria-hidden="true" />
+          <select value={fq.adicionou} onChange={(e) => mudarFq({ adicionou: e.target.value })} aria-label="Filtrar por quem adicionou">
+            <option value="">Adicionada por: todos</option>
+            <option value="eu">Adicionada por mim</option>
+            {pessoas.map(([id, nome]) => (
+              <option key={id} value={id}>
+                Adicionada por {nome.split(" ")[0]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtroAtivo && licitacoes && (
+          <span className="resumo-filtros">
+            <span className="texto-fraco pequeno">
+              {filtradas.length} de {licitacoes.length}
+            </span>
+            <button type="button" className="botao-link pequeno" onClick={limparFiltros}>
+              <X size={13} aria-hidden="true" /> Limpar filtros
+            </button>
+          </span>
+        )}
+      </div>
+
       {licitacoes === null ? (
         <Carregando tipo="quadro" />
       ) : (
@@ -380,6 +497,7 @@ export function QuadroLicitacoes({ usuario }: { usuario: Usuario }) {
             }}
             renderCard={(l) => <CardLicitacao l={l} hoje={hoje} mudou={mudouHoje[l.id]} aoMover={editar ? (etapa) => mover(l, etapa, 0) : undefined} />}
             aoMenu={(l, x, y) => setMenu({ l, x, y })}
+            recolherVazias
           />
           <LicitacoesApagadas
             podeRestaurar={usuario.papel === "admin" || podeAcao(usuario.permissoes, "apagarLicitacao")}
@@ -676,4 +794,35 @@ function LicitacoesApagadas({ podeRestaurar, versao, aoRestaurar }: { podeRestau
       </ul>
     </details>
   );
+}
+
+// ---------- Filtros rápidos do quadro ----------
+
+const CHAVE_FILTROS_QUADRO = "montzion:filtros-quadro";
+
+type FiltrosQuadro = {
+  /** Sessão (ou reabertura) hoje, amanhã e/ou depois de amanhã. */
+  dias: ("hoje" | "amanha" | "depois")[];
+  acompanhando: boolean;
+  /** "" = todos, "eu", "ninguem" ou o id da pessoa. */
+  responsavel: string;
+  /** "" = todos, "eu" ou o id da pessoa. */
+  adicionou: string;
+};
+
+function lerFiltrosQuadro(): FiltrosQuadro {
+  const vazio: FiltrosQuadro = { dias: [], acompanhando: false, responsavel: "", adicionou: "" };
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_FILTROS_QUADRO) ?? "null");
+    return salvo ? { ...vazio, ...salvo, dias: Array.isArray(salvo.dias) ? salvo.dias : [] } : vazio;
+  } catch {
+    return vazio;
+  }
+}
+
+/** "2026-12-16" + n dias. */
+function somarDias(iso: string, n: number) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
