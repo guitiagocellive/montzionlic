@@ -34,6 +34,17 @@ function instalarResposta() {
 /** Está dentro do aplicativo Montzion (janela própria), mesmo que o robô ainda esteja ligando. */
 export const noAplicativo = () => typeof window !== "undefined" && !!window.montzionApp;
 
+/** Computador (Mac ou Windows), não celular/tablet. */
+export const noComputador = () =>
+  typeof navigator !== "undefined" && /Macintosh|Mac OS X|Windows/i.test(navigator.userAgent) && !/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+
+/**
+ * Janela do atalho do site instalado pelo Chrome/Edge ("Instalar Montzion"): tem o mesmo nome e ícone do aplicativo,
+ * mas é só o site, sem o robô. No computador isso confunde: a pessoa acha que abriu o aplicativo.
+ */
+export const noAtalhoDoSite = () =>
+  typeof window !== "undefined" && !noAplicativo() && noComputador() && !!window.matchMedia?.("(display-mode: standalone)").matches;
+
 export const temPonte = () => typeof window !== "undefined" && typeof window.montzionRobo === "function";
 
 export function chamar<T>(tipo: string, dados: Record<string, unknown> = {}, tempoMs = 20_000): Promise<T> {

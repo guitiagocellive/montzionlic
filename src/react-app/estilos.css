@@ -17071,3 +17071,20 @@ button.cp-cabeca { width: 100%; border: 0; background: none; color: inherit; fon
     flex: 0 0 52px;
   }
 }
+
+/* Aviso: plataforma aberta pelo atalho do site (Chrome/Edge), não pelo aplicativo */
+.alerta-atalho-site {
+  border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent);
+  background: color-mix(in srgb, #f59e0b 9%, var(--superficie, transparent));
+}
+.alerta-atalho-site h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+.alerta-atalho-site h2 svg {
+  color: #f59e0b;
+  flex: none;
+}

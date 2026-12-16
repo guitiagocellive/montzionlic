@@ -1,6 +1,7 @@
 import { Apple, CheckCircle2, Download, Loader2, MonitorDown, MonitorSmartphone, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
-import { noAplicativo } from "../../robo/ponte";
+import { noAplicativo, noComputador } from "../../robo/ponte";
+import { AvisoAtalhoSite } from "../../components/AvisoAtalhoSite";
 import { guardarEscolha, lerEscolha } from "../../robo/AbrirNoAplicativo";
 
 /** versao: Windows. mac: versão publicada para Mac (sem ela, o Mac ainda não tem download). */
@@ -119,6 +120,7 @@ function AplicativoNavegador() {
   const [instalado, setInstalado] = useState(() => matchMedia("(display-mode: standalone)").matches);
   const windows = /Windows/i.test(navigator.userAgent);
   const mac = ehMac();
+  const computador = noComputador();
   const [versaoMac, setVersaoMac] = useState("");
 
   useEffect(() => {
@@ -152,6 +154,7 @@ function AplicativoNavegador() {
 
   return (
     <>
+      <AvisoAtalhoSite />
       {mac && secaoMac}
       <section className="cartao app-download">
         <div className="app-download-topo">
@@ -235,12 +238,14 @@ function AplicativoNavegador() {
 
       <section className="cartao">
         <h2>
-          <MonitorSmartphone size={17} /> Instalar pelo navegador
+          <MonitorSmartphone size={17} /> {computador ? "Atalho do site (sem o robô)" : "Instalar pelo navegador"}
         </h2>
         <p className="descricao">
-          Funciona no Windows, Mac e celular, pelo Chrome ou Edge: o Montzion vira um ícone, como um aplicativo.
+          {computador
+            ? "No computador, use o aplicativo Montzion acima: é nele que o robô de lances funciona. O atalho do site (instalado pelo Chrome ou Edge) tem o mesmo nome e ícone, mas é só o site — evite instalar os dois para não confundir."
+            : "Pelo Chrome, Edge ou Safari: o Montzion vira um ícone na tela, como um aplicativo."}
         </p>
-        {instalado ? (
+        {computador ? null : instalado ? (
           <p className="texto-verde pequeno">O Montzion já está instalado neste aparelho.</p>
         ) : instalavel ? (
           <button className="botao secundario" onClick={instalarPeloNavegador}>

@@ -8,7 +8,8 @@ import { avisar, Modal, Vazio } from "../components/Ui";
 import { EsqueletoCartoes, EsqueletoLinhas } from "../components/Esqueleto";
 import { paraNumero } from "../formato";
 import { link } from "../rota";
-import { noAplicativo, type PainelRobo, ponte, type RelatorioDisputa, type ResultadoTesteRobo, temPonte } from "../robo/ponte";
+import { AvisoAtalhoSite } from "../components/AvisoAtalhoSite";
+import { noAplicativo, noAtalhoDoSite, type PainelRobo, ponte, type RelatorioDisputa, type ResultadoTesteRobo, temPonte } from "../robo/ponte";
 import { BotaoRecarregarGovBr } from "../robo/ErroCompras";
 import { SemContaGovBr } from "../robo/ConexaoGovBr";
 import { gruposDaCompra } from "./licitacoes/comprasCadastro";
@@ -968,6 +969,8 @@ export function Disputas({ usuario }: { usuario: Usuario }) {
             </p>
           </div>
         </section>
+      ) : !ligada && noAtalhoDoSite() ? (
+        <AvisoAtalhoSite />
       ) : !ligada || antigo ? (
         <section className="cartao disputas-aviso entrar">
           <Download />

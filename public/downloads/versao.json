@@ -1,10 +1,11 @@
 {
-  "versao": "3.1.57",
+  "versao": "3.1.58",
   "data": "2026-12-16",
   "novidades": [
+    "Mac e Windows: se a página da plataforma abrir sem reconhecer o aplicativo (pedindo para baixar o aplicativo), ele recarrega a página sozinho e o robô aparece.",
+    "A plataforma avisa quando foi aberta pelo atalho do site instalado pelo Chrome (mesmo nome e ícone, mas sem o robô) e explica como abrir o aplicativo de verdade.",
     "Disputa por grupo: a quantidade dos itens do grupo aparece já com o robô parado (antes só depois de ligar), e o total e o mínimo do grupo ficam certos na tela.",
-    "Windows: logo depois de atualizar, se a janela do Montzion não abrir na primeira tentativa (o Montzion antigo ainda fechando), ele tenta de novo sozinho em vez de abrir pelo Edge.",
-    "Grupo sem quantidade enviada pelo Compras.gov.br e laço da página de aviso do gov.br corrigidos (3.1.56)."
+    "Windows: logo depois de atualizar, se a janela do Montzion não abrir na primeira tentativa (o Montzion antigo ainda fechando), ele tenta de novo sozinho em vez de abrir pelo Edge."
   ],
-  "mac": "3.1.57"
+  "mac": "3.1.58"
 }

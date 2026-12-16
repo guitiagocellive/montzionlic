@@ -251,7 +251,21 @@ func (p *ponte) prepararSessao(sessao, tipo string) {
 	if tipo == "plataforma" {
 		if p.scriptPlataforma != "" {
 			_, _ = p.cdp.Chamar(sessao, "Page.enable", nil, 10*time.Second) // sem ele o script não entra nas próximas páginas
-			_, _ = p.cdp.Chamar(sessao, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": p.scriptPlataforma}, 10*time.Second)
+			if _, err := p.cdp.Chamar(sessao, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": p.scriptPlataforma}, 10*time.Second); err == nil {
+				// Página da plataforma que já estava aberta sem o aviso do aplicativo (ex.: recarregada enquanto a
+				// ponte religava, ou restaurada pelo navegador): ela se achava fora do aplicativo e mandava baixar o
+				// aplicativo. Recarrega uma vez, já com o aviso.
+				r, err := p.cdp.Chamar(sessao, "Runtime.evaluate", map[string]any{"expression": `typeof window.montzionApp === "undefined" && /^https?:/.test(location.href)`, "returnByValue": true}, 10*time.Second)
+				var v struct {
+					Result struct {
+						Value bool `json:"value"`
+					} `json:"result"`
+				}
+				if err == nil && json.Unmarshal(r, &v) == nil && v.Result.Value {
+					registrarLog("ponte: plataforma aberta sem o aviso do aplicativo; recarregando")
+					_, _ = p.cdp.Chamar(sessao, "Page.reload", nil, 10*time.Second)
+				}
+			}
 		}
 		if _, err := p.cdp.Chamar(sessao, "Runtime.addBinding", map[string]any{"name": "montzionRobo"}, 10*time.Second); err != nil {
 			registrarLog("ponte: não ligou a função do robô: %v", err)
