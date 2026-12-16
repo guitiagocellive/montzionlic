@@ -192,33 +192,13 @@ func rebatizarNavegador(app string) error {
 	for _, l := range lprojs {
 		_ = os.Remove(l)
 	}
-	return instalarAbridor(app)
-}
-
-// Abridor do navegador: o ícone do navegador no Dock (fixado com "Manter no Dock") abria o navegador sozinho, sem o
-// Montzion: uma janela comum, com abas e barra de endereço, sem o robô (parecia "a versão do Google"). Agora o
-// programa principal do pacote é este script: aberto pelo Dock/Finder (sem argumentos), ele abre o Montzion, que
-// liga o navegador do jeito certo; com argumentos (o Montzion abrindo), segue direto para o navegador.
-const nomeAbridor = "montzion-abrir"
-
-const scriptAbridor = `#!/bin/sh
-# Montzion: o navegador aberto pelo Dock ou pelo Finder abre o aplicativo Montzion (janela própria, com o robô).
-if [ "$#" -eq 0 ] || [ "${1#-psn_}" != "$1" ]; then
-  /usr/bin/open -b br.com.montzion.app && exit 0
-fi
-exec "$(dirname "$0")/` + nomeExecutavelCfT + `" "$@"
-`
-
-func instalarAbridor(app string) error {
-	if err := os.WriteFile(filepath.Join(app, "Contents", "MacOS", nomeAbridor), []byte(scriptAbridor), 0o755); err != nil {
-		return err
-	}
-	info := filepath.Join(app, "Contents", "Info.plist")
-	if saida, err := exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", nomeAbridor, info).CombinedOutput(); err != nil {
-		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(saida)))
-	}
 	return nil
 }
+
+// Abridor (3.1.60–3.1.61): o programa principal do navegador virava um script que abria o Montzion quando o ícone do
+// Dock era clicado. Em Macs de verdade o navegador passou a não abrir pelo Montzion (que caía numa aba do Chrome);
+// a 3.1.62 tira o script e devolve o programa original (ajustarNavegadorPronto).
+const nomeAbridor = "montzion-abrir"
 
 func executavelDoPacote(app string) string {
 	saida, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleExecutable", "raw", filepath.Join(app, "Contents", "Info.plist")).Output()
@@ -242,23 +222,23 @@ func iconeMontzion() []byte {
 }
 
 // ajustarNavegadorPronto: o navegador preparado por uma versão anterior do Montzion recebe o que mudou depois: o
-// ícone atual e o abridor (ícone do Dock abre o Montzion). Assina de novo e testa; se algo falhar, volta como estava.
+// ícone atual e, se tiver o abridor da 3.1.60–3.1.61, o programa original de volta. Assina de novo e testa.
 func ajustarNavegadorPronto(app string) {
 	icone := filepath.Join(app, "Contents", "Resources", "app.icns")
 	novo := iconeMontzion()
 	antigo, _ := os.ReadFile(icone)
 	trocarIcone := novo != nil && antigo != nil && string(antigo) != string(novo)
 	execAntes := executavelDoPacote(app)
-	faltaAbridor := execAntes != "" && execAntes != nomeAbridor
-	if !trocarIcone && !faltaAbridor {
+	tirarAbridor := execAntes == nomeAbridor
+	if !trocarIcone && !tirarAbridor {
 		return
 	}
 	voltar := func() {
 		if trocarIcone {
 			_ = os.WriteFile(icone, antigo, 0o644)
 		}
-		if faltaAbridor {
-			_ = exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", execAntes, filepath.Join(app, "Contents", "Info.plist")).Run()
+		if tirarAbridor {
+			_ = exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", nomeExecutavelCfT, filepath.Join(app, "Contents", "Info.plist")).Run()
 			_ = os.Remove(filepath.Join(app, "Contents", "MacOS", nomeAbridor))
 		}
 		_ = exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).Run()
@@ -268,12 +248,13 @@ func ajustarNavegadorPronto(app string) {
 			return
 		}
 	}
-	if faltaAbridor {
-		if err := instalarAbridor(app); err != nil {
-			registrarLog("navegador próprio: abridor não instalado (%v)", err)
-			voltar()
+	if tirarAbridor {
+		info := filepath.Join(app, "Contents", "Info.plist")
+		if saida, err := exec.Command("/usr/bin/plutil", "-replace", "CFBundleExecutable", "-string", nomeExecutavelCfT, info).CombinedOutput(); err != nil {
+			registrarLog("navegador próprio: não devolveu o programa original (%v %s)", err, strings.TrimSpace(string(saida)))
 			return
 		}
+		_ = os.Remove(filepath.Join(app, "Contents", "MacOS", nomeAbridor))
 	}
 	_ = exec.Command("/usr/bin/xattr", "-cr", app).Run()
 	if saida, err := exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).CombinedOutput(); err != nil {
@@ -282,13 +263,24 @@ func ajustarNavegadorPronto(app string) {
 		return
 	}
 	if err := testarNavegador(filepath.Join(app, "Contents", "MacOS", nomeExecutavelCfT)); err != nil {
-		registrarLog("navegador próprio: depois do ajuste o teste falhou (%v); voltando como estava", err)
-		voltar()
+		registrarLog("navegador próprio: depois do ajuste o teste falhou (%v)", err)
+		if !tirarAbridor {
+			voltar()
+		}
 		return
 	}
 	now := time.Now()
 	_ = os.Chtimes(app, now, now) // o Dock relê o ícone
-	registrarLog("navegador próprio ajustado (ícone: %v, abridor do Dock: %v)", trocarIcone, faltaAbridor)
+	registrarLog("navegador próprio ajustado (ícone: %v, programa original de volta: %v)", trocarIcone, tirarAbridor)
+}
+
+// marcarNavegadorProprioFalhou: o navegador próprio não abriu pelo Montzion. Deixa de ser usado (o Montzion abre pelo
+// Chrome instalado) e é preparado de novo, do zero, depois de 24 h.
+func marcarNavegadorProprioFalhou(exe string, motivo error) {
+	dir := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(exe)))) // .../<versão>/Montzion Navegador.app/Contents/MacOS/exe
+	_ = os.Remove(filepath.Join(dir, "pronto"))
+	_ = os.WriteFile(filepath.Join(dir, "falhou"), []byte(motivo.Error()), 0o644)
+	_ = os.RemoveAll(filepath.Join(dir, "Montzion Navegador.app"))
 }
 
 // encerrarNavegadorSolto fecha o navegador do Montzion aberto sem o Montzion (ex.: pelo ícone fixado no Dock, antes

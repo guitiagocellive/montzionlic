@@ -106,6 +106,36 @@ type appNavegador struct {
 	mu        sync.Mutex
 	cdp       *clienteCDP
 	saiu      chan struct{} // o navegador fechou
+	// substituto: abertura que entrou no lugar desta (o navegador próprio do Mac falhou e o Montzion abriu pelo Chrome
+	// instalado); os pedidos de uma segunda abertura (trazer para a frente, fechar) vão para ela.
+	substituto *appNavegador
+	// errosNavegador: o que o navegador escreveu na saída de erros (as últimas linhas vão para o registro se falhar).
+	errosNavegador string
+}
+
+func (a *appNavegador) atual() *appNavegador {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.substituto != nil {
+		return a.substituto.atual()
+	}
+	return a
+}
+
+// ultimosErrosNavegador: as últimas linhas que o navegador escreveu na saída de erros (para o registro).
+func (a *appNavegador) ultimosErrosNavegador() string {
+	if a.errosNavegador == "" {
+		return ""
+	}
+	dados, err := os.ReadFile(a.errosNavegador)
+	if err != nil {
+		return ""
+	}
+	linhas := strings.Split(strings.TrimSpace(string(dados)), "\n")
+	if len(linhas) > 6 {
+		linhas = linhas[len(linhas)-6:]
+	}
+	return mascararNumeros(strings.Join(linhas, " | "))
 }
 
 // rodarAppNavegador abre o navegador, leva a primeira janela até a plataforma e mantém a ponte do robô ligada até o
@@ -122,6 +152,12 @@ func rodarAppNavegador(a *appNavegador, trava net.Listener) error {
 	porta := portaLivre()
 	a.cmd = exec.Command(a.navegador, append(argumentosNavegador(porta, a.perfil), a.extras...)...)
 	grupoProprio(a.cmd)
+	if a.errosNavegador != "" {
+		if f, err := os.Create(a.errosNavegador); err == nil {
+			a.cmd.Stderr = f
+			defer f.Close()
+		}
+	}
 	if err := a.cmd.Start(); err != nil {
 		return fmt.Errorf("não abriu %s: %w", a.navegador, err)
 	}
@@ -400,6 +436,7 @@ func (a *appNavegador) atender(trava net.Listener) {
 			defer c.Close()
 			_ = c.SetDeadline(time.Now().Add(3 * time.Second))
 			linha, _ := bufio.NewReader(c).ReadString('\n')
+			a := a.atual()
 			switch {
 			case linha == pedidoFechar:
 				registrarLog("pedido para fechar (atualização)")

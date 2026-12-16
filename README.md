@@ -392,9 +392,11 @@ Montzion (`plutil`, `app.icns`, sem os `InfoPlist.strings` traduzidos), assina d
 testa (abre escondido e roda uma página) antes de usar. Fica em `NavegadorApp.noindex` (fora do Spotlight), com
 perfil `PerfilMontzion`. Até ficar pronto, ou se falhar (macOS 12 ou mais antigo, sem internet), segue com o
 Chrome/Edge instalado. Subir `versaoNavegadorProprio` de tempos em tempos: a nova é baixada por trás.
-Desde a 3.1.59 ele abre com `--test-type=gpu` (única forma de tirar a faixa "Chrome for Testing…") e, desde a 3.1.60,
-o programa principal do pacote é o script `montzion-abrir`: o ícone fixado no Dock abre o Montzion.app em vez de uma
-janela comum do navegador.
+Desde a 3.1.59 ele abre com `--test-type=gpu` (única forma de tirar a faixa "Chrome for Testing…"). O script
+`montzion-abrir` como programa principal do pacote (3.1.60–3.1.61) foi retirado na 3.1.62: em Macs de verdade o
+navegador deixou de abrir pelo Montzion. Se o navegador próprio não abrir, o Montzion abre pelo Chrome/Edge instalado
+(janela própria, com o robô) em vez de uma aba do navegador padrão, e o próprio é preparado de novo depois de 24 h;
+o que o navegador escreveu na saída de erros vai para `navegador-erros.log` e as últimas linhas para o registro.
 
 **Instalação e atualização (3.1.61):** `build_mac.sh` gera também `Montzion-Mac.dmg` (ISO 9660 com Rock Ridge, feito
 com `xorrisofs`: Montzion.app + atalho "Aplicativos"). `build.sh` e `build_mac.sh` gravam o SHA-256 dos downloads em

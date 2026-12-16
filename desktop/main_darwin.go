@@ -141,8 +141,10 @@ func rodarFundo(caminho string) {
 		cfg.Plataforma = endereco + caminho
 	}
 	registrarLog("navegador: %s", navegador)
-	a := &appNavegador{navegador: navegador, perfil: perfil, cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador}
-	if strings.HasPrefix(navegador, pastaNavegadorProprio()) {
+	a := &appNavegador{navegador: navegador, perfil: perfil, cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador,
+		errosNavegador: filepath.Join(pastaInstalacao(), "navegador-erros.log")}
+	proprio := strings.HasPrefix(navegador, pastaNavegadorProprio())
+	if proprio {
 		// Navegador próprio (Chrome for Testing): sem a faixa "Chrome for Testing é destinado apenas a testes
 		// automatizados…" no alto da janela (que fazia o Montzion parecer uma aba do Google). Só esta opção a tira;
 		// ela não muda nada nas páginas (não é o modo de automação: navigator.webdriver continua falso).
@@ -151,8 +153,24 @@ func rodarFundo(caminho string) {
 		ajustarNavegadorPronto(filepath.Dir(filepath.Dir(filepath.Dir(navegador))))
 		apagarAtalhosDoNavegador()
 	}
-	reiniciarAplicativo = a.fechar
-	if err := rodarAppNavegador(a, trava); err != nil {
+	reiniciarAplicativo = func() { a.atual().fechar() }
+	err = rodarAppNavegador(a, trava)
+	if err != nil && proprio {
+		// O navegador próprio não abriu: em vez de cair numa aba do navegador padrão (sem o robô), abre pelo Chrome
+		// instalado, em janela própria e com o robô, como antes do navegador próprio. O próprio é refeito depois.
+		registrarLog("navegador próprio não abriu (%v); erros dele: %s", err, valorOuTraco(a.ultimosErrosNavegador()))
+		marcarNavegadorProprioFalhou(navegador, err)
+		if instalado := procurarNavegadorMac(); instalado != "" {
+			registrarLog("abrindo pelo navegador instalado: %s", instalado)
+			b := &appNavegador{navegador: instalado, perfil: filepath.Join(pastaInstalacao(), "Navegador"), cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador,
+				errosNavegador: filepath.Join(pastaInstalacao(), "navegador-erros.log")}
+			a.mu.Lock()
+			a.substituto = b
+			a.mu.Unlock()
+			err = rodarAppNavegador(b, nil)
+		}
+	}
+	if err != nil {
 		registrarLog("%v", err)
 		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")
 		abrirNoNavegador(endereco + caminho)
