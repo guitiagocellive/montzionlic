@@ -183,11 +183,8 @@ func rebatizarNavegador(app string) error {
 	}
 	// Sem o ícone do catálogo (Assets.car), o Mac usa o app.icns, que é trocado pelo do Montzion.
 	_ = exec.Command("/usr/bin/plutil", "-remove", "CFBundleIconName", info).Run()
-	if eu, err := os.Executable(); err == nil {
-		icone := filepath.Join(filepath.Dir(filepath.Dir(eu)), "Resources", "montzion.icns")
-		if dados, err := os.ReadFile(icone); err == nil {
-			_ = os.WriteFile(filepath.Join(app, "Contents", "Resources", "app.icns"), dados, 0o644)
-		}
+	if dados := iconeMontzion(); dados != nil {
+		_ = os.WriteFile(filepath.Join(app, "Contents", "Resources", "app.icns"), dados, 0o644)
 	}
 	// Os nomes traduzidos ("Google Chrome for Testing" em cada idioma) passam por cima do Info.plist: saem.
 	lprojs, _ := filepath.Glob(filepath.Join(app, "Contents", "Resources", "*.lproj", "InfoPlist.strings"))
@@ -195,6 +192,43 @@ func rebatizarNavegador(app string) error {
 		_ = os.Remove(l)
 	}
 	return nil
+}
+
+// iconeMontzion: o ícone do Montzion.app que está rodando (nil se não achar).
+func iconeMontzion() []byte {
+	eu, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	dados, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(eu)), "Resources", "montzion.icns"))
+	if err != nil {
+		return nil
+	}
+	return dados
+}
+
+// atualizarIconeNavegador: o navegador já preparado por uma versão anterior fica com o ícone daquela versão. Quando o
+// ícone do Montzion muda (ex.: 3.1.59, no estilo dos aplicativos do Mac), troca no navegador e assina de novo. Se a
+// assinatura falhar, volta o ícone anterior (o navegador continua como estava).
+func atualizarIconeNavegador(app string) {
+	novo := iconeMontzion()
+	destino := filepath.Join(app, "Contents", "Resources", "app.icns")
+	antigo, err := os.ReadFile(destino)
+	if novo == nil || err != nil || string(antigo) == string(novo) {
+		return
+	}
+	if os.WriteFile(destino, novo, 0o644) != nil {
+		return
+	}
+	if saida, err := exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).CombinedOutput(); err != nil {
+		registrarLog("navegador próprio: ícone novo não assinou (%v %s); mantendo o anterior", err, strings.TrimSpace(string(saida)))
+		_ = os.WriteFile(destino, antigo, 0o644)
+		_ = exec.Command("/usr/bin/codesign", "--force", "--deep", "--sign", "-", app).Run()
+		return
+	}
+	now := time.Now()
+	_ = os.Chtimes(app, now, now) // o Dock relê o ícone
+	registrarLog("navegador próprio: ícone atualizado")
 }
 
 // testarNavegador abre o navegador escondido com um perfil temporário, carrega uma página e confere que ela roda.

@@ -1,11 +1,11 @@
 {
-  "versao": "3.1.58",
+  "versao": "3.1.59",
   "data": "2026-12-16",
   "novidades": [
+    "Mac: a janela do Montzion não mostra mais a faixa \"Chrome for Testing é destinado apenas a testes automatizados\" — fica só a plataforma, sem cara de aba do Google.",
+    "Mac: ícone novo no estilo dos aplicativos do Mac (quadrado branco com a estrela), também no Dock.",
     "Mac e Windows: se a página da plataforma abrir sem reconhecer o aplicativo (pedindo para baixar o aplicativo), ele recarrega a página sozinho e o robô aparece.",
-    "A plataforma avisa quando foi aberta pelo atalho do site instalado pelo Chrome (mesmo nome e ícone, mas sem o robô) e explica como abrir o aplicativo de verdade.",
-    "Disputa por grupo: a quantidade dos itens do grupo aparece já com o robô parado (antes só depois de ligar), e o total e o mínimo do grupo ficam certos na tela.",
-    "Windows: logo depois de atualizar, se a janela do Montzion não abrir na primeira tentativa (o Montzion antigo ainda fechando), ele tenta de novo sozinho em vez de abrir pelo Edge."
+    "A plataforma avisa quando foi aberta pelo atalho do site instalado pelo Chrome (mesmo nome e ícone, mas sem o robô) e explica como abrir o aplicativo de verdade."
   ],
-  "mac": "3.1.58"
+  "mac": "3.1.59"
 }

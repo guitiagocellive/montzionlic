@@ -59,11 +59,21 @@ def pngs_do_ico(caminho):
 
 
 def icns(ico, png512, saida):
-    imgs = pngs_do_ico(ico)
-    with open(png512, "rb") as f:
-        imgs[512] = f.read()
+    # Ícone no estilo do Mac (quadrado branco arredondado com o logo), como os outros aplicativos do Dock: em
+    # recursos/mac-icone/<tamanho>.png. Sem ele, o logo redondo do .ico.
+    pasta_mac = os.path.join(os.path.dirname(os.path.abspath(ico)), "mac-icone")
+    imgs = {}
+    if os.path.isdir(pasta_mac):
+        for nome in os.listdir(pasta_mac):
+            if nome.endswith(".png"):
+                with open(os.path.join(pasta_mac, nome), "rb") as f:
+                    imgs[int(nome[:-4])] = f.read()
+    else:
+        imgs = pngs_do_ico(ico)
+        with open(png512, "rb") as f:
+            imgs[512] = f.read()
     # tipo do .icns -> tamanho da imagem PNG
-    tipos = [("icp4", 16), ("icp5", 32), ("ic11", 32), ("icp6", 64), ("ic12", 64), ("ic07", 128), ("ic08", 256), ("ic13", 256), ("ic09", 512), ("ic14", 512)]
+    tipos = [("icp4", 16), ("icp5", 32), ("ic11", 32), ("icp6", 64), ("ic12", 64), ("ic07", 128), ("ic08", 256), ("ic13", 256), ("ic09", 512), ("ic14", 512), ("ic10", 1024)]
     blocos = b""
     for tipo, tam in tipos:
         if tam in imgs:

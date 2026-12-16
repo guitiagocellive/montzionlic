@@ -142,6 +142,13 @@ func rodarFundo(caminho string) {
 	}
 	registrarLog("navegador: %s", navegador)
 	a := &appNavegador{navegador: navegador, perfil: perfil, cfg: cfg, sistema: "mac", abrirFora: abrirNoNavegador}
+	if strings.HasPrefix(navegador, pastaNavegadorProprio()) {
+		// Navegador próprio (Chrome for Testing): sem a faixa "Chrome for Testing é destinado apenas a testes
+		// automatizados…" no alto da janela (que fazia o Montzion parecer uma aba do Google). Só esta opção a tira;
+		// ela não muda nada nas páginas (não é o modo de automação: navigator.webdriver continua falso).
+		a.extras = append(a.extras, "--test-type=gpu")
+		atualizarIconeNavegador(filepath.Dir(filepath.Dir(filepath.Dir(navegador))))
+	}
 	if err := rodarAppNavegador(a, trava); err != nil {
 		registrarLog("%v", err)
 		dialogo("Não foi possível abrir o Montzion: "+err.Error()+"\n\nFeche o Google Chrome do Montzion (se estiver aberto) e abra o Montzion de novo. Enquanto isso, a plataforma abre no seu navegador.", "", "OK")
